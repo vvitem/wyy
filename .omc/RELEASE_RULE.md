@@ -19,8 +19,8 @@
 
 ## Registry / Distribution
 - GitHub Releases only (not npm).
-- macOS: build locally (`pnpm tauri build`), upload `YunYin-X.Y.Z-macos-x64.dmg` + `.app.zip`.
-- Windows: CI builds NSIS and uploads `YunYin-X.Y.Z-windows-x64-setup.exe` into the existing release.
+- macOS: build locally (`pnpm tauri build`), upload `WYYYY-X.Y.Z-macos-<arch>.dmg` + `.app.zip`.
+- Windows: CI builds NSIS and uploads `WYYYY-X.Y.Z-windows-x64-setup.exe` into the existing release.
 
 ## Release Notes Strategy
 - GitHub Release body (Chinese), user-facing bullets. Pattern from v0.1.0.
