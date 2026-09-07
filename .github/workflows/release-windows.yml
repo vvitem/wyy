@@ -64,7 +64,8 @@ jobs:
         run: |
           $src = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
           if (-not $src) { throw "NSIS installer not found" }
-          $out = "YunYin-$env:RELEASE_TAG-windows-x64-setup.exe"
+          $ver = $env:RELEASE_TAG.TrimStart('v')
+          $out = "YunYin-$ver-windows-x64-setup.exe"
           Copy-Item $src.FullName $out
           "path=$out" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Item $out | Format-List Name,Length
