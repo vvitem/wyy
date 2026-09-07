@@ -1,0 +1,183 @@
+import { useEffect, useState } from "react";
+import type { PlaylistCard, Track } from "../lib/types";
+import { EmptyState } from "../components/EmptyState";
+import { getPlaylistDetail, getUserPlaylists } from "../lib/api";
+import { PlaylistDetailView } from "./PlaylistDetailView";
+import "./LibraryView.css";
+
+interface Props {
+  loggedIn: boolean;
+  userId: string | null;
+  onLogin: () => void;
+  activeId: string | null;
+  onPlay: (track: Track, queue: Track[]) => void;
+  onGoDiscover: () => void;
+  likedIds?: Set<string>;
+  onToggleLike?: (track: Track) => void;
+}
+
+export function LibraryView({
+  loggedIn,
+  userId,
+  onLogin,
+  activeId,
+  onPlay,
+  onGoDiscover,
+  likedIds,
+  onToggleLike,
+}: Props) {
+  const [tab, setTab] = useState<"liked" | "playlists">("liked");
+  const [playlists, setPlaylists] = useState<PlaylistCard[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailTitle, setDetailTitle] = useState("");
+  const [detailCover, setDetailCover] = useState("");
+  const [detailTracks, setDetailTracks] = useState<Track[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    if (!loggedIn || !userId) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const list = await getUserPlaylists(userId);
+        if (!cancelled) setPlaylists(list);
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedIn, userId]);
+
+  const openPlaylist = async (p: PlaylistCard) => {
+    setDetailId(p.id);
+    setDetailTitle(p.name);
+    setDetailCover(p.coverUrl);
+    setDetailLoading(true);
+    try {
+      const detail = await getPlaylistDetail(p.id);
+      setDetailTracks(detail.tracks);
+      setDetailTitle(detail.playlist.name);
+      setDetailCover(detail.playlist.coverUrl);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setDetailId(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  if (!loggedIn) {
+    return (
+      <EmptyState
+        title="你的唱片柜是空的"
+        body="登录后同步喜欢的音乐与歌单。"
+        actionLabel="扫码登录"
+        onAction={onLogin}
+      />
+    );
+  }
+
+  if (detailId) {
+    return (
+      <PlaylistDetailView
+        title={detailTitle}
+        coverUrl={detailCover}
+        tracks={detailTracks}
+        loading={detailLoading}
+        activeId={activeId}
+        onBack={() => setDetailId(null)}
+        onPlay={onPlay}
+        likedIds={likedIds}
+        canLike={loggedIn}
+        onToggleLike={onToggleLike}
+      />
+    );
+  }
+
+  const liked = playlists[0] ?? null;
+  const rest = playlists.slice(1);
+
+  return (
+    <div className="library">
+      <header className="library__hero">
+        <p className="library__eyebrow">Library</p>
+        <h1>我的</h1>
+        <p className="library__lead">喜欢的音乐与歌单，登录后与账号同步。</p>
+      </header>
+
+      <div className="library__tabs" role="tablist" aria-label="我的音乐分类">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "liked"}
+          className={tab === "liked" ? "is-active" : ""}
+          onClick={() => setTab("liked")}
+        >
+          喜欢的音乐
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "playlists"}
+          className={tab === "playlists" ? "is-active" : ""}
+          onClick={() => setTab("playlists")}
+        >
+          歌单
+        </button>
+      </div>
+
+      {error ? <p className="library__error">{error}</p> : null}
+
+      {tab === "liked" ? (
+        liked ? (
+          <button
+            type="button"
+            className="library__liked"
+            onClick={() => void openPlaylist(liked)}
+          >
+            <img src={liked.coverUrl} alt="" />
+            <div>
+              <h2>{liked.name}</h2>
+              <p>{liked.trackCount} 首 · 点击打开</p>
+            </div>
+          </button>
+        ) : (
+          <EmptyState
+            title={loading ? "加载中…" : "还没有红心"}
+            body="在播放时点喜欢，歌曲会出现在这里。"
+            actionLabel="去发现"
+            onAction={onGoDiscover}
+          />
+        )
+      ) : (
+        <div className="playlist-grid">
+          {rest.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="playlist-card playlist-card--btn"
+              onClick={() => void openPlaylist(p)}
+            >
+              <img src={p.coverUrl} alt="" />
+              <div>
+                <h3>{p.name}</h3>
+                <p>{p.trackCount} 首</p>
+              </div>
+            </button>
+          ))}
+          {!loading && rest.length === 0 ? (
+            <EmptyState title="还没有歌单" body="收藏或自建歌单后，会整齐排在这里。" />
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}

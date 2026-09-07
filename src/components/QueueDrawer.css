@@ -1,0 +1,118 @@
+.queue-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-2) var(--ease-out);
+  z-index: 30;
+}
+
+.queue-scrim.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.queue-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: var(--player-h);
+  width: min(380px, 92vw);
+  background: var(--surface);
+  border-left: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  box-shadow: var(--shadow-drawer);
+  transform: translateX(104%);
+  transition: transform var(--dur-3) var(--ease-out);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.queue-drawer.is-open {
+  transform: translateX(0);
+}
+
+.queue-drawer__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 20px 12px;
+}
+
+.queue-drawer__head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  letter-spacing: -0.02em;
+}
+
+.queue-drawer__head p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.queue-drawer__close {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.queue-drawer__list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 20px;
+  overflow: auto;
+  flex: 1;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.queue-item:hover,
+.queue-item.is-active {
+  background: var(--surface-2);
+}
+
+.queue-item.is-active .queue-item__title {
+  color: var(--accent);
+}
+
+.queue-item__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.queue-item__title {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-item__artists {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-empty {
+  padding: 24px 12px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

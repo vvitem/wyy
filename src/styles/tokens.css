@@ -1,0 +1,104 @@
+:root {
+  /* Vinyl Night */
+  --bg: #0a0a0c;
+  --surface: #121216;
+  --surface-2: #1a1a21;
+  --surface-3: #22222c;
+  --ink: #f4f1ef;
+  --muted: #8e8994;
+  --faint: #5c5866;
+  --accent: #ec4141;
+  --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 35%, transparent);
+  --danger: #ff6b6b;
+  --warning: #e8b84a;
+  --success: #5dce8f;
+  --info: #6aa8ff;
+
+  --font-display: "Syne", system-ui, sans-serif;
+  --font-body: "Barlow", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --lh-tight: 1.15;
+  --lh-body: 1.45;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --shadow-bar: 0 -12px 40px rgba(0, 0, 0, 0.45);
+  --shadow-drawer: -16px 0 48px rgba(0, 0, 0, 0.55);
+
+  --sidebar-w: 220px;
+  --player-h: 88px;
+  --titlebar-h: 38px;
+  --titlebar-pad-x: 12px;
+  --titlebar-ctl-mac: 72px;
+  --titlebar-ctl-win: 138px;
+  --titlebar-needle: color-mix(in srgb, var(--accent) 40%, transparent);
+  --titlebar-needle-on: color-mix(in srgb, var(--accent) 70%, transparent);
+  --dock-pad-x: 16px;
+  --content-pad: 28px;
+  --content-max: 1120px;
+
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Scrollbar — quiet chrome */
+  --scroll-size: 6px;
+  --scroll-radius: var(--radius-pill);
+  --scroll-track: transparent;
+  --scroll-thumb: color-mix(in srgb, var(--ink) 14%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--ink) 32%, transparent);
+  --scroll-thumb-active: color-mix(in srgb, var(--accent) 55%, transparent);
+
+  /* Volume chrome */
+  --vol-track-h: 3px;
+  --vol-w: 98px;
+  --vol-icon-size: 28px;
+  --vol-gap: 6px;
+
+  /* Now Playing motion */
+  --motion-np-in: 520ms;
+  --motion-np-stagger: 60ms;
+  --motion-track-cross: var(--dur-2);
+  --motion-lyric-active: var(--dur-2);
+  --motion-vinyl-period: 18s;
+  --ease-vinyl: linear;
+
+  color-scheme: dark;
+}
+
+@media (min-width: 1400px) {
+  :root {
+    --content-pad: 40px;
+  }
+}
+
+@media (min-width: 1800px) {
+  :root {
+    --content-pad: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 1ms;
+    --dur-2: 1ms;
+    --dur-3: 1ms;
+    --motion-np-in: 1ms;
+    --motion-np-stagger: 0ms;
+    --motion-track-cross: 1ms;
+    --motion-lyric-active: 1ms;
+  }
+}

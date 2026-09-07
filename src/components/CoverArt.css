@@ -1,0 +1,10 @@
+.cover {
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+
+.cover--empty {
+  background: linear-gradient(135deg, var(--surface-2), var(--surface-3));
+}

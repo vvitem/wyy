@@ -1,0 +1,235 @@
+.titlebar {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: var(--titlebar-h);
+  min-height: var(--titlebar-h);
+  padding: 0 var(--titlebar-pad-x);
+  background: color-mix(in srgb, var(--bg) 96%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent);
+  z-index: 30;
+  user-select: none;
+}
+
+.titlebar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--titlebar-needle);
+  opacity: 0.85;
+  pointer-events: none;
+  transition: background var(--dur-2) var(--ease-out), opacity var(--dur-2);
+}
+
+.titlebar.is-playing::after {
+  background: var(--titlebar-needle-on);
+  opacity: 1;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.titlebar--macos {
+  grid-template-columns: var(--titlebar-ctl-mac) minmax(0, 1fr);
+}
+
+.titlebar--windows,
+.titlebar--linux {
+  grid-template-columns: minmax(0, 1fr) var(--titlebar-ctl-win);
+}
+
+.titlebar__drag {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  cursor: default;
+}
+
+.titlebar--macos .titlebar__drag {
+  justify-content: center;
+}
+
+.titlebar--windows .titlebar__drag,
+.titlebar--linux .titlebar__drag {
+  justify-content: flex-start;
+  padding-left: 4px;
+}
+
+.titlebar__label {
+  margin: 0;
+  max-width: 42ch;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.titlebar__controls {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.titlebar__controls--mac {
+  gap: 8px;
+  padding-left: 6px;
+}
+
+.titlebar__controls--win {
+  justify-content: flex-end;
+}
+
+/* ── macOS traffic lights ── */
+
+.titlebar__light {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 1;
+  transition: filter var(--dur-1), transform var(--dur-1);
+}
+
+.titlebar__light:hover {
+  filter: brightness(1.06);
+}
+
+.titlebar__light:active {
+  transform: scale(0.92);
+}
+
+.titlebar__light--close {
+  background: #ff5f57;
+  color: #4d0000;
+}
+
+.titlebar__light--min {
+  background: #febc2e;
+  color: #5c4000;
+}
+
+.titlebar__light--zoom {
+  background: #28c840;
+  color: #003510;
+}
+
+.titlebar__light-icon {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0;
+  transform: translateY(0.5px);
+  transition: opacity var(--dur-1);
+  pointer-events: none;
+}
+
+/* Show × − + whenever hovering the traffic-light cluster */
+.titlebar__controls--mac:hover .titlebar__light-icon,
+.titlebar__controls--mac:focus-within .titlebar__light-icon,
+.titlebar__light:hover .titlebar__light-icon,
+.titlebar__light:focus-visible .titlebar__light-icon {
+  opacity: 1;
+}
+
+/* ── Windows / Linux buttons ── */
+
+.titlebar__winbtn {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.titlebar__winbtn:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.titlebar__winbtn--close:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.titlebar__glyph {
+  display: block;
+  width: 10px;
+  height: 10px;
+  position: relative;
+}
+
+.titlebar__glyph--min::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: currentColor;
+}
+
+.titlebar__glyph--max {
+  border: 1px solid currentColor;
+  box-sizing: border-box;
+}
+
+.titlebar__glyph--restore {
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  width: 8px;
+  height: 8px;
+  margin-top: 2px;
+  margin-left: -1px;
+  box-shadow: 2px -2px 0 -1px var(--bg), 2px -2px 0 0 currentColor;
+}
+
+.titlebar__glyph--close::before,
+.titlebar__glyph--close::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -1px;
+  width: 1px;
+  height: 12px;
+  background: currentColor;
+}
+
+.titlebar__glyph--close::before {
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.titlebar__glyph--close::after {
+  transform: translateX(-50%) rotate(-45deg);
+}
+
+.titlebar__winbtn:focus-visible,
+.titlebar__light:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titlebar::after,
+  .titlebar__light,
+  .titlebar__light-icon,
+  .titlebar__winbtn {
+    transition: none;
+  }
+
+  .titlebar.is-playing::after {
+    box-shadow: none;
+  }
+}

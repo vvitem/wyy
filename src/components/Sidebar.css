@@ -1,0 +1,157 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-w);
+  min-height: 0;
+  padding: 12px 16px 12px;
+  background: linear-gradient(180deg, #0e0e12 0%, var(--bg) 100%);
+  border-right: 1px solid color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px 28px;
+}
+
+.sidebar__mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff7a7a, var(--accent) 55%, #7a1010);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.sidebar__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--text-xl);
+  letter-spacing: -0.03em;
+  line-height: var(--lh-tight);
+}
+
+.sidebar__tag {
+  margin: 2px 0 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.sidebar__link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1);
+}
+
+.sidebar__link:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.sidebar__link.is-active {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.sidebar__link.is-active span:first-child {
+  font-weight: 600;
+}
+
+.sidebar__hint {
+  font-size: var(--text-xs);
+  color: var(--faint);
+  letter-spacing: 0.04em;
+}
+
+/* ── Bottom dock: account cell (same rail as player) ── */
+
+.account-dock {
+  display: flex;
+  align-items: center;
+  height: var(--player-h);
+  padding: 0 var(--dock-pad-x);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(18px);
+  border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--ink) 6%, transparent);
+  z-index: 20;
+}
+
+.account-dock__inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
+.account-dock__avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.account-dock__avatar--empty {
+  display: block;
+  background: var(--surface-3);
+}
+
+.account-dock__user {
+  min-width: 0;
+  flex: 1;
+}
+
+.account-dock__nick {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: var(--lh-tight);
+}
+
+.account-dock__logout {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.02em;
+}
+
+.account-dock__logout:hover {
+  color: var(--accent);
+}
+
+.account-dock__login {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.account-dock__login:hover {
+  filter: brightness(1.06);
+}

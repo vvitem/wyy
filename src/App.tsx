@@ -1,0 +1,799 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  authLogout,
+  authQrPoll,
+  authQrStart,
+  authStatus,
+  getHomeFeed,
+  getLikedIds,
+  getPlaylistDetail,
+  playTrack,
+  playerCycleRepeat,
+  playerJumpQueue,
+  playerNext,
+  playerPrevious,
+  playerQueue,
+  playerSetShuffle,
+  playerToggle,
+  setSongLike,
+} from "./lib/api";
+import type {
+  AccountProfile,
+  HomeFeed,
+  PlayerSnapshot,
+  PlaylistCard,
+  Track,
+} from "./lib/types";
+import { Sidebar, AccountDock, type NavId } from "./components/Sidebar";
+import { TitleBar } from "./components/TitleBar";
+import { PlayerBar } from "./components/PlayerBar";
+import { AppToast } from "./components/AppToast";
+import { QueueDrawer } from "./components/QueueDrawer";
+import { CommentsDrawer } from "./components/CommentsDrawer";
+import { LoginModal } from "./components/LoginModal";
+import { HomeView } from "./features/HomeView";
+import { PlaylistDetailView } from "./features/PlaylistDetailView";
+import { FmView } from "./features/FmView";
+import { LibraryView } from "./features/LibraryView";
+import { CloudView } from "./features/CloudView";
+import { NowPlayingView } from "./features/NowPlayingView";
+import { useAudioPulse } from "./lib/useAudioPulse";
+import "./App.css";
+
+const emptySnapshot: PlayerSnapshot = {
+  current: null,
+  playing: false,
+  positionMs: 0,
+  shuffle: false,
+  repeat: "off",
+  queueLen: 0,
+  via: null,
+};
+
+function qrStatusLabel(code: number): string {
+  switch (code) {
+    case 800:
+      return "二维码已过期，请刷新";
+    case 801:
+      return "等待扫码…";
+    case 802:
+      return "已扫码，请在手机上确认";
+    case 803:
+      return "登录成功";
+    case 8821:
+      return "登录被拦截，请刷新二维码";
+    default:
+      return `状态码 ${code}`;
+  }
+}
+
+function App() {
+  const [nav, setNav] = useState<NavId>("home");
+  const [feed, setFeed] = useState<HomeFeed | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [snapshot, setSnapshot] = useState<PlayerSnapshot>(emptySnapshot);
+  const [queue, setQueue] = useState<Track[]>([]);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [positionMs, setPositionMs] = useState(0);
+  const [durationMs, setDurationMs] = useState(0);
+  const [volume, setVolume] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem("yunyin.volume"));
+      return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8;
+    } catch {
+      return 0.8;
+    }
+  });
+  const [muted, setMuted] = useState(() => {
+    try {
+      return localStorage.getItem("yunyin.muted") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [seeking, setSeeking] = useState(false);
+  const seekingRef = useRef(false);
+  const volumeBeforeMute = useRef(0.8);
+  const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
+  const likeBusyRef = useRef(false);
+  /** Bumps on every play request — stale async URL resolves must not apply. */
+  const playGenRef = useRef(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
+
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [qrSvg, setQrSvg] = useState<string | null>(null);
+  const [qrUnikey, setQrUnikey] = useState<string | null>(null);
+  const [qrStatus, setQrStatus] = useState("准备二维码…");
+  const [qrError, setQrError] = useState<string | null>(null);
+  const pollRef = useRef<number | null>(null);
+  const qrGenRef = useRef(0);
+  const startQrRef = useRef<() => Promise<void>>(async () => undefined);
+  const queueRef = useRef<Track[]>([]);
+
+  const [homeDetail, setHomeDetail] = useState<{
+    id: string;
+    title: string;
+    coverUrl: string;
+    tracks: Track[];
+    loading: boolean;
+  } | null>(null);
+
+  const loadFeed = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getHomeFeed();
+      setFeed(data);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "首页加载失败");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadLiked = useCallback(async (uid: string) => {
+    const ids = await getLikedIds(uid);
+    setLikedIds(new Set(ids));
+  }, []);
+
+  const refreshAuth = useCallback(async () => {
+    const status = await authStatus();
+    setLoggedIn(status.loggedIn);
+    setProfile(status.profile);
+    if (status.loggedIn && status.profile?.userId) {
+      void loadLiked(status.profile.userId);
+    } else {
+      setLikedIds(new Set());
+    }
+    return status.loggedIn;
+  }, [loadLiked]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      await refreshAuth();
+      if (!cancelled) await loadFeed();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadFeed, refreshAuth]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+
+  const stopPoll = useCallback(() => {
+    if (pollRef.current != null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }, []);
+
+  const startQr = useCallback(async () => {
+    const gen = ++qrGenRef.current;
+    setQrError(null);
+    setQrStatus("获取二维码…");
+    setQrSvg(null);
+    stopPoll();
+    try {
+      const start = await authQrStart();
+      if (gen !== qrGenRef.current) return;
+      setQrSvg(start.qrSvg);
+      setQrUnikey(start.unikey);
+      setQrStatus("等待扫码…");
+      let finishing = false;
+      pollRef.current = window.setInterval(async () => {
+        if (finishing || gen !== qrGenRef.current) return;
+        try {
+          const result = await authQrPoll(start.unikey);
+          if (gen !== qrGenRef.current) return;
+          setQrStatus(qrStatusLabel(result.code));
+
+          if (result.code === 800) {
+            stopPoll();
+            setQrError("二维码已过期，请刷新");
+            return;
+          }
+
+          if (result.code === 8821) {
+            stopPoll();
+            setQrError(
+              result.message ||
+                "登录被风控拦截 (8821)。请点击「刷新二维码」后重试。",
+            );
+            return;
+          }
+
+          if (result.code === 803 || result.loggedIn) {
+            if (!result.loggedIn) {
+              setQrError(
+                result.message ||
+                  `扫码成功但会话未建立（cookies: ${result.cookieNames?.join(",") || "无"}）`,
+              );
+              stopPoll();
+              return;
+            }
+            finishing = true;
+            stopPoll();
+            setQrStatus("登录成功，正在加载…");
+            setToast("登录成功");
+            await refreshAuth();
+            await loadFeed();
+            setLoginOpen(false);
+          }
+        } catch (e) {
+          if (gen !== qrGenRef.current) return;
+          setQrError(e instanceof Error ? e.message : String(e));
+          stopPoll();
+        }
+      }, 2000);
+    } catch (e) {
+      if (gen !== qrGenRef.current) return;
+      setQrError(e instanceof Error ? e.message : String(e));
+    }
+  }, [loadFeed, refreshAuth, stopPoll]);
+
+  startQrRef.current = startQr;
+
+  useEffect(() => {
+    if (!loginOpen) {
+      stopPoll();
+      return;
+    }
+    void startQrRef.current();
+    return () => stopPoll();
+  }, [loginOpen, stopPoll]);
+
+  // Single HTMLAudioElement for the app lifetime — always pause+detach on cleanup
+  // so Strict Mode remount / HMR cannot leave orphan streams playing.
+  useEffect(() => {
+    if (typeof Audio === "undefined") return;
+    const el = new Audio();
+    el.preload = "metadata";
+    audioRef.current = el;
+    setAudio(el);
+    return () => {
+      playGenRef.current += 1;
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+      if (audioRef.current === el) audioRef.current = null;
+      setAudio(null);
+    };
+  }, []);
+
+  const audioPulse = useAudioPulse(
+    audio,
+    snapshot.playing,
+    nowPlayingOpen && !!snapshot.current,
+  );
+
+  useEffect(() => {
+    if (!audio) return;
+    audio.volume = muted ? 0 : volume;
+  }, [audio, volume, muted]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("yunyin.volume", String(volume));
+      localStorage.setItem("yunyin.muted", muted ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [volume, muted]);
+
+  const stopAudioElement = useCallback((el: HTMLAudioElement) => {
+    el.pause();
+    try {
+      el.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  /** Apply a new media URL to the singleton element (never spawn another). */
+  const loadAudioUrl = useCallback(
+    (url: string, autoplay: boolean) => {
+      const el = audioRef.current;
+      if (!el) return;
+      stopAudioElement(el);
+      el.src = url;
+      setPositionMs(0);
+      if (autoplay) {
+        void el.play().catch(() => undefined);
+      }
+    },
+    [stopAudioElement],
+  );
+
+  useEffect(() => {
+    if (!audio || !audioUrl) return;
+    loadAudioUrl(audioUrl, true);
+  }, [audio, audioUrl, loadAudioUrl]);
+
+  useEffect(() => {
+    if (!audio) return;
+    if (snapshot.playing) {
+      if (audio.paused && audio.getAttribute("src")) {
+        void audio.play().catch(() => undefined);
+      }
+    } else {
+      audio.pause();
+    }
+  }, [audio, snapshot.playing]);
+
+  useEffect(() => {
+    if (!audio) return;
+    const onTime = () => {
+      if (seekingRef.current) return;
+      setPositionMs(Math.floor(audio.currentTime * 1000));
+    };
+    const onMeta = () => {
+      const d = Math.floor(audio.duration * 1000);
+      if (Number.isFinite(d) && d > 0) setDurationMs(d);
+    };
+    const onEnded = () => {
+      void (async () => {
+        const gen = ++playGenRef.current;
+        const next = await playerNext();
+        if (gen !== playGenRef.current) return;
+        const list = queueRef.current;
+        if (next?.current) {
+          setSnapshot(next);
+          try {
+            const { url } = await playTrack(next.current, list);
+            if (gen !== playGenRef.current) return;
+            setAudioUrl(url.url);
+            loadAudioUrl(url.url, true);
+          } catch (e) {
+            if (gen !== playGenRef.current) return;
+            setToast(e instanceof Error ? e.message : "下一首失败");
+            setSnapshot((s) => ({ ...s, playing: false }));
+          }
+        } else {
+          setSnapshot((s) => ({ ...s, playing: false }));
+        }
+      })();
+    };
+    audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("loadedmetadata", onMeta);
+    audio.addEventListener("durationchange", onMeta);
+    audio.addEventListener("ended", onEnded);
+    return () => {
+      audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("loadedmetadata", onMeta);
+      audio.removeEventListener("durationchange", onMeta);
+      audio.removeEventListener("ended", onEnded);
+    };
+  }, [audio, loadAudioUrl]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) {
+        return;
+      }
+      if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        setMuted((m) => {
+          if (!m) volumeBeforeMute.current = volume || 0.8;
+          else if (volume === 0) setVolume(volumeBeforeMute.current || 0.8);
+          return !m;
+        });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [volume]);
+
+  const refreshQueue = useCallback(async () => {
+    const q = await playerQueue();
+    if (q.length) setQueue(q);
+  }, []);
+
+  const handlePlay = useCallback(
+    async (track: Track, list: Track[]) => {
+      const gen = ++playGenRef.current;
+      // Immediately silence current stream so rapid clicks can't layer audio
+      if (audioRef.current) stopAudioElement(audioRef.current);
+      try {
+        const { snapshot: next, url } = await playTrack(track, list);
+        if (gen !== playGenRef.current) return;
+        setSnapshot(next);
+        setAudioUrl(url.url);
+        loadAudioUrl(url.url, true);
+        setDurationMs(track.durationMs || 0);
+        setQueue(list.length ? list : [track]);
+        if (url.message) setToast(url.message);
+        else if (url.via === "unblock") setToast(`已解锁 · ${track.name}`);
+        await refreshQueue();
+      } catch (e) {
+        if (gen !== playGenRef.current) return;
+        setToast(e instanceof Error ? e.message : "播放失败");
+      }
+    },
+    [loadAudioUrl, refreshQueue, stopAudioElement],
+  );
+
+  const handleSeek = useCallback(
+    (ms: number) => {
+      if (!audio) return;
+      audio.currentTime = Math.max(0, ms / 1000);
+      setPositionMs(Math.floor(ms));
+    },
+    [audio],
+  );
+
+  const handleSeekingChange = useCallback((next: boolean) => {
+    seekingRef.current = next;
+    setSeeking(next);
+  }, []);
+
+  const handleVolume = useCallback((v: number) => {
+    const next = Math.min(1, Math.max(0, v));
+    setVolume(next);
+    if (next > 0) setMuted(false);
+    else setMuted(true);
+  }, []);
+
+  const handleToggleMute = useCallback(() => {
+    setMuted((m) => {
+      if (!m) {
+        volumeBeforeMute.current = volume > 0 ? volume : 0.8;
+        return true;
+      }
+      if (volume === 0) setVolume(volumeBeforeMute.current || 0.8);
+      return false;
+    });
+  }, [volume]);
+
+  const goNext = useCallback(async () => {
+    const gen = ++playGenRef.current;
+    if (audioRef.current) stopAudioElement(audioRef.current);
+    const next = await playerNext();
+    if (gen !== playGenRef.current) return;
+    if (next?.current) {
+      setSnapshot(next);
+      try {
+        const { url } = await playTrack(next.current, queueRef.current);
+        if (gen !== playGenRef.current) return;
+        setAudioUrl(url.url);
+        loadAudioUrl(url.url, true);
+        setDurationMs(next.current.durationMs || 0);
+      } catch (e) {
+        if (gen !== playGenRef.current) return;
+        setToast(e instanceof Error ? e.message : "下一首失败");
+      }
+      return;
+    }
+    const list = queueRef.current;
+    if (list.length && snapshot.current) {
+      const i = list.findIndex((t) => t.id === snapshot.current?.id);
+      const n = list[(i + 1) % list.length];
+      await handlePlay(n, list);
+    }
+  }, [handlePlay, loadAudioUrl, snapshot.current, stopAudioElement]);
+
+  const goPrevious = useCallback(async () => {
+    if (positionMs > 3000) {
+      handleSeek(0);
+      return;
+    }
+    const gen = ++playGenRef.current;
+    if (audioRef.current) stopAudioElement(audioRef.current);
+    const next = await playerPrevious();
+    if (gen !== playGenRef.current) return;
+    if (next?.current) {
+      setSnapshot(next);
+      try {
+        const { url } = await playTrack(next.current, queueRef.current);
+        if (gen !== playGenRef.current) return;
+        setAudioUrl(url.url);
+        loadAudioUrl(url.url, true);
+        setDurationMs(next.current.durationMs || 0);
+      } catch (e) {
+        if (gen !== playGenRef.current) return;
+        setToast(e instanceof Error ? e.message : "上一首失败");
+      }
+    }
+  }, [handleSeek, loadAudioUrl, positionMs, stopAudioElement]);
+
+  const openPlaylist = useCallback(async (p: PlaylistCard) => {
+    setHomeDetail({
+      id: p.id,
+      title: p.name,
+      coverUrl: p.coverUrl,
+      tracks: [],
+      loading: true,
+    });
+    try {
+      const detail = await getPlaylistDetail(p.id);
+      setHomeDetail({
+        id: detail.playlist.id,
+        title: detail.playlist.name,
+        coverUrl: detail.playlist.coverUrl,
+        tracks: detail.tracks,
+        loading: false,
+      });
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "歌单加载失败");
+      setHomeDetail(null);
+    }
+  }, []);
+
+  const handleToggleLike = useCallback(
+    async (track?: Track | null) => {
+      const t = track ?? snapshot.current;
+      if (!t) return;
+      if (!loggedIn) {
+        setToast("登录后才能喜欢歌曲");
+        setLoginOpen(true);
+        return;
+      }
+      if (likeBusyRef.current) return;
+      const next = !likedIds.has(t.id);
+      likeBusyRef.current = true;
+      setLikedIds((prev) => {
+        const copy = new Set(prev);
+        if (next) copy.add(t.id);
+        else copy.delete(t.id);
+        return copy;
+      });
+      try {
+        await setSongLike(t.id, next);
+        setToast(next ? `已喜欢 · ${t.name}` : `已取消喜欢 · ${t.name}`);
+      } catch (e) {
+        setLikedIds((prev) => {
+          const copy = new Set(prev);
+          if (next) copy.delete(t.id);
+          else copy.add(t.id);
+          return copy;
+        });
+        setToast(e instanceof Error ? e.message : "喜欢失败");
+      } finally {
+        likeBusyRef.current = false;
+      }
+    },
+    [likedIds, loggedIn, snapshot.current],
+  );
+
+  const patchLocal = useCallback((partial: Partial<PlayerSnapshot>) => {
+    setSnapshot((s) => ({ ...s, ...partial }));
+  }, []);
+
+  const goNav = (id: NavId) => {
+    setNav(id);
+    setHomeDetail(null);
+    setQuery("");
+  };
+
+  const effectiveDuration =
+    durationMs > 0 ? durationMs : snapshot.current?.durationMs || 0;
+
+  return (
+    <div className="shell">
+      <TitleBar
+        title={snapshot.current?.name ? `${snapshot.current.name} · 雲音` : "雲音"}
+        playing={snapshot.playing}
+      />
+      <Sidebar active={nav} onNavigate={goNav} />
+      <div className="shell__main">
+        <main className="shell__content scroll-area" id="main">
+          {nav === "home" ? (
+            homeDetail ? (
+              <PlaylistDetailView
+                title={homeDetail.title}
+                coverUrl={homeDetail.coverUrl}
+                tracks={homeDetail.tracks}
+                loading={homeDetail.loading}
+                activeId={snapshot.current?.id ?? null}
+                onBack={() => setHomeDetail(null)}
+                onPlay={handlePlay}
+                likedIds={likedIds}
+                canLike={loggedIn}
+                onToggleLike={(t) => void handleToggleLike(t)}
+              />
+            ) : (
+              <HomeView
+                feed={feed}
+                loading={loading}
+                query={query}
+                onQuery={setQuery}
+                activeId={snapshot.current?.id ?? null}
+                onPlay={handlePlay}
+                onOpenPlaylist={(p) => void openPlaylist(p)}
+                loggedIn={loggedIn}
+                likedIds={likedIds}
+                onToggleLike={(t) => void handleToggleLike(t)}
+                onLogin={() => setLoginOpen(true)}
+              />
+            )
+          ) : null}
+          {nav === "fm" ? (
+            <FmView
+              loggedIn={loggedIn}
+              onLogin={() => setLoginOpen(true)}
+              onPlay={handlePlay}
+              activeId={snapshot.current?.id ?? null}
+              playing={snapshot.playing}
+            />
+          ) : null}
+          {nav === "library" ? (
+            <LibraryView
+              loggedIn={loggedIn}
+              userId={profile?.userId ?? null}
+              onLogin={() => setLoginOpen(true)}
+              activeId={snapshot.current?.id ?? null}
+              onPlay={handlePlay}
+              onGoDiscover={() => goNav("home")}
+              likedIds={likedIds}
+              onToggleLike={(t) => void handleToggleLike(t)}
+            />
+          ) : null}
+          {nav === "cloud" ? (
+            <CloudView
+              loggedIn={loggedIn}
+              onLogin={() => setLoginOpen(true)}
+              activeId={snapshot.current?.id ?? null}
+              onPlay={handlePlay}
+              likedIds={likedIds}
+              canLike={loggedIn}
+              onToggleLike={(t) => void handleToggleLike(t)}
+            />
+          ) : null}
+        </main>
+      </div>
+      <AccountDock
+        loggedIn={loggedIn}
+        profile={profile}
+        onLogin={() => setLoginOpen(true)}
+        onLogout={async () => {
+          await authLogout();
+          setLoggedIn(false);
+          setProfile(null);
+          setLikedIds(new Set());
+          setToast("已退出登录");
+          setHomeDetail(null);
+          await loadFeed();
+        }}
+      />
+      <PlayerBar
+        snapshot={snapshot}
+        positionMs={positionMs}
+        durationMs={effectiveDuration}
+        volume={volume}
+        muted={muted}
+          liked={!!snapshot.current && likedIds.has(snapshot.current.id)}
+          canLike={loggedIn}
+          nowPlayingOpen={nowPlayingOpen}
+        onToggle={async () => {
+          const next = await playerToggle();
+          if (next) setSnapshot(next);
+          else patchLocal({ playing: !snapshot.playing });
+        }}
+        onNext={() => void goNext()}
+        onPrevious={() => void goPrevious()}
+        onSeek={handleSeek}
+        onSeekingChange={handleSeekingChange}
+        onVolume={handleVolume}
+        onToggleMute={handleToggleMute}
+        onToggleLike={() => void handleToggleLike()}
+        onShuffle={async () => {
+          const next = await playerSetShuffle(!snapshot.shuffle);
+          if (next) setSnapshot(next);
+          else patchLocal({ shuffle: !snapshot.shuffle });
+        }}
+        onRepeat={async () => {
+          const next = await playerCycleRepeat();
+          if (next) setSnapshot(next);
+          else {
+            const order = ["off", "all", "one"] as const;
+            const i = order.indexOf(snapshot.repeat);
+            patchLocal({ repeat: order[(i + 1) % order.length] });
+          }
+        }}
+        onOpenComments={() => {
+          if (snapshot.current) {
+            setQueueOpen(false);
+            setCommentsOpen(true);
+          }
+        }}
+        onOpenQueue={() => {
+          setCommentsOpen(false);
+          setQueueOpen(true);
+        }}
+        onExpand={() => {
+          if (snapshot.current) setNowPlayingOpen(true);
+        }}
+      />
+      <NowPlayingView
+        open={nowPlayingOpen}
+        snapshot={snapshot}
+        positionMs={positionMs}
+        durationMs={effectiveDuration}
+        seeking={seeking}
+        pulse={audioPulse}
+        liked={!!snapshot.current && likedIds.has(snapshot.current.id)}
+        canLike={loggedIn}
+        volume={volume}
+        muted={muted}
+        onClose={() => setNowPlayingOpen(false)}
+        onToggle={async () => {
+          const next = await playerToggle();
+          if (next) setSnapshot(next);
+          else patchLocal({ playing: !snapshot.playing });
+        }}
+        onNext={() => void goNext()}
+        onPrevious={() => void goPrevious()}
+        onSeek={handleSeek}
+        onSeekingChange={handleSeekingChange}
+        onShuffle={async () => {
+          const next = await playerSetShuffle(!snapshot.shuffle);
+          if (next) setSnapshot(next);
+          else patchLocal({ shuffle: !snapshot.shuffle });
+        }}
+        onRepeat={async () => {
+          const next = await playerCycleRepeat();
+          if (next) setSnapshot(next);
+        }}
+        onToggleLike={() => void handleToggleLike()}
+        onOpenComments={() => {
+          if (snapshot.current) {
+            setQueueOpen(false);
+            setCommentsOpen(true);
+          }
+        }}
+        onVolume={handleVolume}
+        onToggleMute={handleToggleMute}
+      />
+      <QueueDrawer
+        open={queueOpen}
+        queue={queue}
+        currentId={snapshot.current?.id ?? null}
+        onClose={() => setQueueOpen(false)}
+        onJump={async (index) => {
+          const track = queue[index];
+          if (track) await handlePlay(track, queue);
+          else {
+            const next = await playerJumpQueue(index);
+            if (next) setSnapshot(next);
+          }
+        }}
+      />
+      <CommentsDrawer
+        open={commentsOpen}
+        track={snapshot.current}
+        onClose={() => setCommentsOpen(false)}
+      />
+      <AppToast message={toast} />
+      <LoginModal
+        open={loginOpen}
+        qrSvg={qrSvg}
+        statusText={qrStatus}
+        error={qrError}
+        onClose={() => {
+          setLoginOpen(false);
+          stopPoll();
+        }}
+        onRefresh={() => void startQr()}
+      />
+      <span className="sr-only">{qrUnikey}</span>
+    </div>
+  );
+}
+
+export default App;

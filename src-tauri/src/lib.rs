@@ -1,0 +1,68 @@
+//! 雲音 — Tauri backend entry.
+
+mod api;
+mod auth;
+mod commands;
+mod crypto;
+mod models;
+mod player;
+mod unblock;
+
+use api::NeteaseClient;
+use player::PlayerState;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+pub struct AppState {
+    pub player: Mutex<PlayerState>,
+    pub client: Mutex<NeteaseClient>,
+}
+
+fn cookie_path() -> PathBuf {
+    dirs::data_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("yunyin")
+        .join("cookies.json")
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let state = Arc::new(AppState {
+        player: Mutex::new(PlayerState::default()),
+        client: Mutex::new(NeteaseClient::new(cookie_path())),
+    });
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![
+            commands::get_home_feed,
+            commands::get_playlist_detail,
+            commands::search_songs,
+            commands::fm_get,
+            commands::fm_trash,
+            commands::get_user_playlists,
+            commands::get_cloud_songs,
+            commands::resolve_play_url,
+            commands::player_snapshot,
+            commands::player_play_track,
+            commands::player_toggle,
+            commands::player_next,
+            commands::player_previous,
+            commands::player_set_shuffle,
+            commands::player_cycle_repeat,
+            commands::player_jump_queue,
+            commands::player_queue,
+            commands::get_song_lyric,
+            commands::get_liked_ids,
+            commands::set_song_like,
+            commands::get_song_comments,
+            commands::auth_qr_start,
+            commands::auth_qr_poll,
+            commands::auth_status,
+            commands::auth_logout,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

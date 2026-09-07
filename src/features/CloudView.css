@@ -1,0 +1,51 @@
+.cloud {
+  padding: var(--content-pad);
+  padding-bottom: 40px;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  width: 100%;
+  box-sizing: border-box;
+  animation: home-rise var(--dur-3) var(--ease-out) both;
+}
+
+.cloud__hero {
+  margin-bottom: 24px;
+}
+
+.cloud__eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cloud__hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  letter-spacing: -0.04em;
+}
+
+.cloud__lead {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  max-width: 42ch;
+}
+
+.cloud__more {
+  display: block;
+  margin: 20px auto 0;
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.cloud__more:hover:not(:disabled) {
+  background: var(--surface-3);
+}

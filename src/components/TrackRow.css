@@ -1,0 +1,139 @@
+.track-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  transition: background var(--dur-1) var(--ease-out);
+}
+
+.track-row:hover,
+.track-row:focus-within {
+  background: var(--surface-2);
+}
+
+.track-row.is-active {
+  background: var(--accent-soft);
+}
+
+.track-row__main {
+  display: grid;
+  grid-template-columns: 36px 44px minmax(0, 1.4fr) minmax(0, 1fr) 52px;
+  gap: 14px;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px 8px 12px;
+  text-align: left;
+  color: inherit;
+  border-radius: var(--radius-md);
+}
+
+.track-row__index {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.track-row.is-active .track-row__index {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.track-row__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.track-row__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-row__artists,
+.track-row__album {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-row__duration {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.track-row__like {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin-right: 6px;
+  border-radius: 50%;
+  color: var(--faint);
+  display: grid;
+  place-items: center;
+  font-size: 0.95rem;
+  opacity: 0;
+  transition: color var(--dur-1), background var(--dur-1), opacity var(--dur-1);
+}
+
+.track-row:hover .track-row__like,
+.track-row:focus-within .track-row__like,
+.track-row__like.is-liked {
+  opacity: 1;
+}
+
+.track-row__like:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.track-row__like.is-liked {
+  color: var(--accent);
+}
+
+.badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.badge--gray {
+  background: color-mix(in srgb, var(--warning) 20%, transparent);
+  color: var(--warning);
+}
+
+.badge--trial {
+  background: color-mix(in srgb, var(--info) 18%, transparent);
+  color: var(--info);
+}
+
+.privilege-gray .track-row__title {
+  color: color-mix(in srgb, var(--ink) 72%, var(--muted));
+}
+
+@media (max-width: 900px) {
+  .track-row__main {
+    grid-template-columns: 28px 44px minmax(0, 1fr) 48px;
+  }
+  .track-row__album {
+    display: none;
+  }
+  .track-row__like {
+    opacity: 1;
+  }
+}
