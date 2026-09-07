@@ -1,4 +1,4 @@
-//! 雲音 — Tauri backend entry.
+//! WYYYY — Tauri backend entry.
 
 mod api;
 mod auth;
@@ -22,7 +22,7 @@ pub struct AppState {
 fn cookie_path() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("yunyin")
+        .join("wyyyy")
         .join("cookies.json")
 }
 
@@ -62,6 +62,8 @@ pub fn run() {
             commands::player_set_queue,
             commands::get_song_lyric,
             commands::get_liked_ids,
+            commands::get_record_recent_songs,
+            commands::get_record_recent_playlists,
             commands::set_song_like,
             commands::get_song_comments,
             commands::auth_qr_start,

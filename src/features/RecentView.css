@@ -35,6 +35,32 @@
   max-width: 42ch;
 }
 
+.recent__sync-btn {
+  margin-top: 14px;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.recent__sync-btn:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.recent__sync-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.recent__error {
+  margin: 0 0 16px;
+  color: color-mix(in srgb, #ff6b6b 80%, var(--ink));
+  font-size: var(--text-sm);
+}
+
 .recent__tabs {
   display: flex;
   gap: 6px;

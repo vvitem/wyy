@@ -1,12 +1,12 @@
 [package]
-name = "yunyin"
+name = "wyyyy"
 version = "0.2.4"
-description = "雲音 — cross-platform NetEase Cloud Music desktop client"
+description = "WYYYY — cross-platform NetEase Cloud Music desktop client"
 authors = ["vvitem"]
 edition = "2021"
 
 [lib]
-name = "yunyin_lib"
+name = "wyyyy_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

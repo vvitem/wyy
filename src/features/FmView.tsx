@@ -364,6 +364,7 @@ export function FmView({
         playing={isThisPlaying}
         settings={danmakuSettings}
       />
+      <div className="fm__depth-veil" aria-hidden />
       <div className="fm__chrome" ref={danmakuPanelRef}>
         <button
           type="button"

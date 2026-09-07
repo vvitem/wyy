@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    yunyin_lib::run();
+    wyyyy_lib::run();
 }

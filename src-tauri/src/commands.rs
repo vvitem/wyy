@@ -284,6 +284,30 @@ pub async fn get_liked_ids(
     client.liked_ids(&uid).await.map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub async fn get_record_recent_songs(
+    state: State<'_, Arc<AppState>>,
+    limit: Option<u32>,
+) -> Result<Vec<Track>, String> {
+    let mut client = state.client.lock().await;
+    client
+        .record_recent_songs(limit.unwrap_or(100))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_record_recent_playlists(
+    state: State<'_, Arc<AppState>>,
+    limit: Option<u32>,
+) -> Result<Vec<PlaylistCard>, String> {
+    let mut client = state.client.lock().await;
+    client
+        .record_recent_playlists(limit.unwrap_or(100))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LikeResult {

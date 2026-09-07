@@ -250,7 +250,7 @@ impl NeteaseClient {
         }
         let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
         eprintln!(
-            "[yunyin] anonymous register code={} jar={:?}",
+            "[wyyyy] anonymous register code={} jar={:?}",
             code,
             self.cookies.names()
         );
@@ -334,7 +334,7 @@ impl NeteaseClient {
 
         let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
         eprintln!(
-            "[yunyin] weapi {} code={} set-cookie-hdr={} jar={:?}",
+            "[wyyyy] weapi {} code={} set-cookie-hdr={} jar={:?}",
             path,
             code,
             set_cookie_count,
@@ -567,7 +567,7 @@ impl NeteaseClient {
         };
 
         eprintln!(
-            "[yunyin] home_feed guest={} playlists={} daily={} personalized_code={:?}",
+            "[wyyyy] home_feed guest={} playlists={} daily={} personalized_code={:?}",
             !logged_in,
             playlists.len(),
             daily.len(),
@@ -919,6 +919,51 @@ impl NeteaseClient {
             return Err(ApiError::Api(code, format!("{msg} ({code})")));
         }
         Ok(())
+    }
+
+    /// Recent play — songs (`/weapi/play-record/song/list`).
+    pub async fn record_recent_songs(&mut self, limit: u32) -> Result<Vec<Track>, ApiError> {
+        let limit = limit.clamp(1, 100);
+        let json = self
+            .weapi_post(
+                "/weapi/play-record/song/list",
+                json!({ "limit": limit }),
+            )
+            .await?;
+        let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        if code != 200 {
+            let msg = json
+                .get("message")
+                .or_else(|| json.get("msg"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("最近播放歌曲加载失败");
+            return Err(ApiError::Api(code, format!("{msg} ({code})")));
+        }
+        Ok(parse_recent_song_list(&json))
+    }
+
+    /// Recent play — playlists (`/weapi/play-record/playlist/list`).
+    pub async fn record_recent_playlists(
+        &mut self,
+        limit: u32,
+    ) -> Result<Vec<PlaylistCard>, ApiError> {
+        let limit = limit.clamp(1, 100);
+        let json = self
+            .weapi_post(
+                "/weapi/play-record/playlist/list",
+                json!({ "limit": limit }),
+            )
+            .await?;
+        let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        if code != 200 {
+            let msg = json
+                .get("message")
+                .or_else(|| json.get("msg"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("最近播放歌单加载失败");
+            return Err(ApiError::Api(code, format!("{msg} ({code})")));
+        }
+        Ok(parse_recent_playlist_list(&json))
     }
 
     /// Liked song ids for the given user (`/likelist`).
@@ -1364,6 +1409,38 @@ fn parse_playlist_card(p: &Value) -> Option<PlaylistCard> {
             .and_then(|c| c.as_u64())
             .unwrap_or(0) as u32,
     })
+}
+
+fn parse_recent_list_items(json: &Value) -> Option<&Vec<Value>> {
+    json.pointer("/data/list")
+        .or_else(|| json.get("list"))
+        .and_then(|v| v.as_array())
+}
+
+fn parse_recent_song_list(json: &Value) -> Vec<Track> {
+    let Some(list) = parse_recent_list_items(json) else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|item| {
+            item.get("data")
+                .and_then(parse_song_value)
+                .or_else(|| parse_song_value(item))
+        })
+        .collect()
+}
+
+fn parse_recent_playlist_list(json: &Value) -> Vec<PlaylistCard> {
+    let Some(list) = parse_recent_list_items(json) else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|item| {
+            item.get("data")
+                .and_then(parse_playlist_card)
+                .or_else(|| parse_playlist_card(item))
+        })
+        .collect()
 }
 
 fn parse_personalized(json: &Value) -> Vec<PlaylistCard> {

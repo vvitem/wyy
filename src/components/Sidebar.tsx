@@ -81,7 +81,7 @@ export function Sidebar({
       <div className="sidebar__brand">
         <span className="sidebar__mark" aria-hidden />
         <div>
-          <p className="sidebar__name">雲音</p>
+          <p className="sidebar__name">WYYYY</p>
           <p className="sidebar__tag">Vinyl Night</p>
         </div>
       </div>

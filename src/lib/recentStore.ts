@@ -1,7 +1,7 @@
 import type { PlaylistCard, Track } from "./types";
 
-const SONGS_KEY = "yunyin.recent.songs";
-const PLAYLISTS_KEY = "yunyin.recent.playlists";
+const SONGS_KEY = "wyyyy.recent.songs";
+const PLAYLISTS_KEY = "wyyyy.recent.playlists";
 export const RECENT_SONGS_CAP = 300;
 export const RECENT_PLAYLISTS_CAP = 100;
 
@@ -80,4 +80,28 @@ export function renameRecentPlaylist(
   );
   writeJson(PLAYLISTS_KEY, list);
   return list;
+}
+
+/** Cloud-first merge: local-only items (not yet on server) stay in front. */
+export function mergeRecentSongs(cloud: Track[], local: Track[]): Track[] {
+  const cloudIds = new Set(cloud.map((t) => t.id));
+  const localOnly = local.filter((t) => t?.id && !cloudIds.has(t.id));
+  const next = [...localOnly, ...cloud].filter((t) => t && typeof t.id === "string");
+  const capped = next.slice(0, RECENT_SONGS_CAP);
+  writeJson(SONGS_KEY, capped);
+  return capped;
+}
+
+export function mergeRecentPlaylists(
+  cloud: PlaylistCard[],
+  local: PlaylistCard[],
+): PlaylistCard[] {
+  const cloudIds = new Set(cloud.map((p) => p.id));
+  const localOnly = local.filter((p) => p?.id && !cloudIds.has(p.id));
+  const next = [...localOnly, ...cloud].filter(
+    (p) => p && typeof p.id === "string",
+  );
+  const capped = next.slice(0, RECENT_PLAYLISTS_CAP);
+  writeJson(PLAYLISTS_KEY, capped);
+  return capped;
 }

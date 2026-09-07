@@ -19,7 +19,7 @@ function detectPlatform(): Platform {
 const isTauri = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export function TitleBar({ title = "雲音", playing = false }: Props) {
+export function TitleBar({ title = "WYYYY", playing = false }: Props) {
   const [platform] = useState<Platform>(() => detectPlatform());
   const [maximized, setMaximized] = useState(false);
 

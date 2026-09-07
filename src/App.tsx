@@ -9,6 +9,8 @@ import {
   getHomeFeed,
   getLikedIds,
   getPlaylistDetail,
+  getRecordRecentPlaylists,
+  getRecordRecentSongs,
   getUserPlaylists,
   playTrack,
   playerCycleRepeat,
@@ -29,6 +31,8 @@ import { ambientCoverUrl } from "./lib/coverUrl";
 import {
   loadRecentPlaylists,
   loadRecentSongs,
+  mergeRecentPlaylists,
+  mergeRecentSongs,
   pushRecentPlaylist,
   pushRecentSong,
   renameRecentPlaylist,
@@ -103,22 +107,27 @@ function App() {
   const [durationMs, setDurationMs] = useState(0);
   const [volume, setVolume] = useState(() => {
     try {
-      const v = Number(localStorage.getItem("yunyin.volume"));
-      return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8;
+      const raw = localStorage.getItem("wyyyy.volume");
+      // Fresh install: getItem is null → Number(null) === 0, must not treat as mute.
+      if (raw === null || raw === "") return 0.3;
+      const v = Number(raw);
+      return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
     } catch {
-      return 0.8;
+      return 0.3;
     }
   });
   const [muted, setMuted] = useState(() => {
     try {
-      return localStorage.getItem("yunyin.muted") === "1";
+      const raw = localStorage.getItem("wyyyy.muted");
+      if (raw === null) return false;
+      return raw === "1";
     } catch {
       return false;
     }
   });
   const [seeking, setSeeking] = useState(false);
   const seekingRef = useRef(false);
-  const volumeBeforeMute = useRef(0.8);
+  const volumeBeforeMute = useRef(0.3);
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
   const likeBusyRef = useRef(false);
   /** Bumps on every play request — stale async URL resolves must not apply. */
@@ -164,6 +173,25 @@ function App() {
   const [recentPlaylists, setRecentPlaylists] = useState<PlaylistCard[]>(() =>
     loadRecentPlaylists(),
   );
+  const [recentLoading, setRecentLoading] = useState(false);
+  const [recentError, setRecentError] = useState<string | null>(null);
+
+  const syncAccountRecent = useCallback(async () => {
+    setRecentLoading(true);
+    setRecentError(null);
+    try {
+      const [songs, playlists] = await Promise.all([
+        getRecordRecentSongs(100),
+        getRecordRecentPlaylists(100),
+      ]);
+      setRecentSongs(mergeRecentSongs(songs, loadRecentSongs()));
+      setRecentPlaylists(mergeRecentPlaylists(playlists, loadRecentPlaylists()));
+    } catch (e) {
+      setRecentError(e instanceof Error ? e.message : String(e) || "同步最近播放失败");
+    } finally {
+      setRecentLoading(false);
+    }
+  }, []);
 
   const loadFeed = useCallback(async () => {
     setLoading(true);
@@ -203,12 +231,16 @@ function App() {
     if (status.loggedIn && status.profile?.userId) {
       void loadLiked(status.profile.userId);
       void loadCreatedPlaylists(status.profile.userId);
+      void syncAccountRecent();
     } else {
       setLikedIds(new Set());
       setCreatedPlaylists([]);
+      setRecentError(null);
+      setRecentSongs(loadRecentSongs());
+      setRecentPlaylists(loadRecentPlaylists());
     }
     return status.loggedIn;
-  }, [loadLiked, loadCreatedPlaylists]);
+  }, [loadLiked, loadCreatedPlaylists, syncAccountRecent]);
 
   useEffect(() => {
     let cancelled = false;
@@ -340,8 +372,8 @@ function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem("yunyin.volume", String(volume));
-      localStorage.setItem("yunyin.muted", muted ? "1" : "0");
+      localStorage.setItem("wyyyy.volume", String(volume));
+      localStorage.setItem("wyyyy.muted", muted ? "1" : "0");
     } catch {
       /* ignore */
     }
@@ -522,8 +554,8 @@ function App() {
       if (e.key === "m" || e.key === "M") {
         e.preventDefault();
         setMuted((m) => {
-          if (!m) volumeBeforeMute.current = volume || 0.8;
-          else if (volume === 0) setVolume(volumeBeforeMute.current || 0.8);
+          if (!m) volumeBeforeMute.current = volume || 0.3;
+          else if (volume === 0) setVolume(volumeBeforeMute.current || 0.3);
           return !m;
         });
       }
@@ -586,10 +618,10 @@ function App() {
   const handleToggleMute = useCallback(() => {
     setMuted((m) => {
       if (!m) {
-        volumeBeforeMute.current = volume > 0 ? volume : 0.8;
+        volumeBeforeMute.current = volume > 0 ? volume : 0.3;
         return true;
       }
-      if (volume === 0) setVolume(volumeBeforeMute.current || 0.8);
+      if (volume === 0) setVolume(volumeBeforeMute.current || 0.3);
       return false;
     });
   }, [volume]);
@@ -898,6 +930,9 @@ function App() {
     setNav(id);
     setHomeDetail(null);
     setQuery("");
+    if (id === "recent" && loggedIn) {
+      void syncAccountRecent();
+    }
   };
 
   const effectiveDuration =
@@ -916,7 +951,7 @@ function App() {
     >
       <div className="shell__ambient" aria-hidden />
       <TitleBar
-        title={snapshot.current?.name ? `${snapshot.current.name} · 雲音` : "雲音"}
+        title={snapshot.current?.name ? `${snapshot.current.name} · WYYYY` : "WYYYY"}
         playing={snapshot.playing}
       />
       <Sidebar
@@ -1027,12 +1062,17 @@ function App() {
             <RecentView
               songs={recentSongs}
               playlists={recentPlaylists}
+              loading={recentLoading}
+              error={recentError}
+              loggedIn={loggedIn}
               activeId={snapshot.current?.id ?? null}
               likedIds={likedIds}
               canLike={loggedIn}
               onPlay={handlePlay}
               onToggleLike={(t) => void handleToggleLike(t)}
               onOpenPlaylist={(p) => void openPlaylist(p)}
+              onRetrySync={() => void syncAccountRecent()}
+              onLogin={() => setLoginOpen(true)}
             />
           ) : null}
           {!homeDetail && nav === "library" ? (

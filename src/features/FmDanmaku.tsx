@@ -13,8 +13,14 @@ import {
 } from "../lib/fmDanmakuPrefs";
 import "./FmDanmaku.css";
 
-const POOL_SIZE = 30;
+const POOL_SIZE = 60;
 const MAX_CHARS = 36;
+/** Hot comments drift slower than normal (duration multiplier). */
+const HOT_DURATION_FACTOR = 1.7;
+/** At most this many hot chips flying at once. */
+const HOT_MAX_CONCURRENT = 1;
+/** Chance each spawn pulls from the hot reserve (drip, not dump). */
+const HOT_INJECT_CHANCE = 0.16;
 
 interface Props {
   trackId: string | null;
@@ -27,6 +33,7 @@ interface Slot {
   el: HTMLDivElement;
   busy: boolean;
   lane: number;
+  hot: boolean;
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -61,6 +68,8 @@ export function FmDanmaku({
   const rootRef = useRef<HTMLDivElement>(null);
   const slotsRef = useRef<Slot[]>([]);
   const bufferRef = useRef<SongComment[]>([]);
+  /** Hot comments held back and dripped in one-by-one. */
+  const hotReserveRef = useRef<SongComment[]>([]);
   const archiveRef = useRef<SongComment[]>([]);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const offsetRef = useRef(0);
@@ -93,15 +102,17 @@ export function FmDanmaku({
         if (ev.target !== el) return;
         el.style.display = "none";
         el.classList.remove("is-flying", "is-hot");
+        el.style.zIndex = "";
         el.textContent = "";
         const slot = slots[i];
         if (slot) {
           slot.busy = false;
           slot.lane = -1;
+          slot.hot = false;
         }
       });
       root.appendChild(el);
-      slots.push({ el, busy: false, lane: -1 });
+      slots.push({ el, busy: false, lane: -1, hot: false });
     }
     slotsRef.current = slots;
   };
@@ -129,16 +140,26 @@ export function FmDanmaku({
     for (const s of slotsRef.current) {
       s.busy = false;
       s.lane = -1;
+      s.hot = false;
       s.el.style.display = "none";
       s.el.classList.remove("is-flying", "is-hot");
       s.el.style.animationDuration = "";
+      s.el.style.zIndex = "";
       s.el.textContent = "";
     }
   };
 
   const refillFromArchive = () => {
     if (archiveRef.current.length === 0) return;
-    bufferRef.current = shuffle(archiveRef.current);
+    const all = shuffle(archiveRef.current);
+    const hots: SongComment[] = [];
+    const normals: SongComment[] = [];
+    for (const c of all) {
+      if (c.isHot) hots.push(c);
+      else normals.push(c);
+    }
+    hotReserveRef.current = hots;
+    bufferRef.current = normals;
   };
 
   const fetchMore = async (tid: string, reset: boolean) => {
@@ -158,47 +179,80 @@ export function FmDanmaku({
       const page = await getSongComments(tid, limit, offset);
       if (trackRef.current !== tid) return;
 
-      const batch = [...(reset ? page.hot : []), ...page.comments].filter(
-        (c) => {
-          if (!c.content?.trim()) return false;
-          if (reset) return true;
-          return !seenIdsRef.current.has(c.id);
-        },
-      );
-      for (const c of batch) seenIdsRef.current.add(c.id);
+      const hotBatch = (reset ? page.hot : [])
+        .filter((c) => c.content?.trim())
+        .filter((c) => reset || !seenIdsRef.current.has(c.id));
+      const normalBatch = page.comments
+        .filter((c) => c.content?.trim())
+        .filter((c) => {
+          if (seenIdsRef.current.has(c.id)) return false;
+          // Keep API hot list exclusive — don't also treat as normal
+          if (hotBatch.some((h) => h.id === c.id)) return false;
+          return true;
+        });
+
+      for (const c of [...hotBatch, ...normalBatch]) {
+        seenIdsRef.current.add(c.id);
+      }
 
       if (reset) {
-        archiveRef.current = batch.slice(0, cap);
-        bufferRef.current = shuffle(archiveRef.current);
+        const archive = [...hotBatch, ...normalBatch].slice(0, cap);
+        archiveRef.current = archive;
+        hotReserveRef.current = shuffle(hotBatch);
+        bufferRef.current = shuffle(normalBatch).slice(0, cap);
         offsetRef.current = page.comments.length;
       } else {
-        const merged = [...archiveRef.current, ...batch];
-        archiveRef.current = merged.slice(-cap);
-        bufferRef.current = shuffle([...bufferRef.current, ...batch]).slice(
-          0,
-          cap,
+        const mergedArchive = [...archiveRef.current, ...normalBatch].slice(
+          -cap,
         );
+        archiveRef.current = mergedArchive;
+        bufferRef.current = shuffle([
+          ...bufferRef.current,
+          ...normalBatch,
+        ]).slice(0, cap);
         offsetRef.current += page.comments.length;
       }
       hasMoreRef.current = page.hasMore;
 
-      if (bufferRef.current.length === 0) refillFromArchive();
+      if (bufferRef.current.length === 0 && hotReserveRef.current.length === 0) {
+        refillFromArchive();
+      }
     } catch (e) {
       console.warn("[fm-danmaku] fetch comments failed", e);
-      if (bufferRef.current.length === 0) refillFromArchive();
+      if (bufferRef.current.length === 0 && hotReserveRef.current.length === 0) {
+        refillFromArchive();
+      }
     } finally {
       fetchingRef.current = false;
     }
   };
 
-  const pickLane = (lanes: number[]): number => {
-    const busyLanes = new Set(
-      slotsRef.current.filter((s) => s.busy).map((s) => s.lane),
-    );
-    const free = lanes.map((_, i) => i).filter((i) => !busyLanes.has(i));
+  /**
+   * Pick a lane. Hot chips reserve their lane — normal chips must not land there
+   * so hot comments are never covered. Returns -1 when no safe lane exists.
+   */
+  const pickLane = (lanes: number[], forHot: boolean): number => {
+    const busy = slotsRef.current.filter((s) => s.busy);
+    const hotLanes = new Set(busy.filter((s) => s.hot).map((s) => s.lane));
+    const occupied = new Set(busy.map((s) => s.lane));
+
+    if (forHot) {
+      const free = lanes.map((_, i) => i).filter((i) => !occupied.has(i));
+      if (free.length) return free[Math.floor(Math.random() * free.length)];
+      const nonHot = lanes.map((_, i) => i).filter((i) => !hotLanes.has(i));
+      if (nonHot.length) return nonHot[Math.floor(Math.random() * nonHot.length)];
+      return Math.floor(Math.random() * lanes.length);
+    }
+
+    const free = lanes
+      .map((_, i) => i)
+      .filter((i) => !occupied.has(i) && !hotLanes.has(i));
     if (free.length) return free[Math.floor(Math.random() * free.length)];
-    return Math.floor(Math.random() * lanes.length);
+    return -1;
   };
+
+  const isHotComment = (c: SongComment) =>
+    !!(c.isHot || c.likedCount >= 50);
 
   const spawnOne = () => {
     if (!enabledRef.current || reducedMotionRef.current) return;
@@ -214,36 +268,91 @@ export function FmDanmaku({
     if (bufferRef.current.length < densityLowWater(cfg.density)) {
       void fetchMore(trackRef.current, false);
     }
-    if (bufferRef.current.length === 0) refillFromArchive();
+    if (
+      bufferRef.current.length === 0 &&
+      hotReserveRef.current.length === 0
+    ) {
+      refillFromArchive();
+    }
 
-    const comment = bufferRef.current.shift();
+    const hotFlying = slotsRef.current.filter((s) => s.busy && s.hot).length;
+    let comment: SongComment | undefined;
+
+    // Drip hot comments: at most one flying, low chance per spawn
+    if (
+      hotReserveRef.current.length > 0 &&
+      hotFlying < HOT_MAX_CONCURRENT &&
+      Math.random() < HOT_INJECT_CHANCE
+    ) {
+      comment = hotReserveRef.current.shift();
+    } else {
+      comment = bufferRef.current.shift();
+    }
+
+    // Fallback: buffer empty but reserve still has hots and none flying
+    if (
+      !comment &&
+      hotReserveRef.current.length > 0 &&
+      hotFlying < HOT_MAX_CONCURRENT
+    ) {
+      comment = hotReserveRef.current.shift();
+    }
+
     if (!comment) {
       void fetchMore(trackRef.current, false);
       return;
     }
 
+    const hot = isHotComment(comment);
+    if (hot && hotFlying >= HOT_MAX_CONCURRENT) {
+      if (comment.isHot) hotReserveRef.current.push(comment);
+      else bufferRef.current.push(comment);
+      const normal = bufferRef.current.shift();
+      if (!normal) return;
+      spawnComment(normal, lanes, false);
+      return;
+    }
+
+    spawnComment(comment, lanes, hot);
+  };
+
+  const spawnComment = (
+    comment: SongComment,
+    lanes: number[],
+    hot: boolean,
+  ) => {
     const text = sanitize(comment.content);
-    if (!text) {
-      spawnOne();
+    if (!text) return;
+
+    const lane = pickLane(lanes, hot);
+    if (lane < 0) {
+      if (hot && comment.isHot) hotReserveRef.current.unshift(comment);
+      else bufferRef.current.unshift(comment);
       return;
     }
 
     const slot = slotsRef.current.find((s) => !s.busy);
     if (!slot) {
-      bufferRef.current.unshift(comment);
+      if (hot && comment.isHot) hotReserveRef.current.unshift(comment);
+      else bufferRef.current.unshift(comment);
       return;
     }
 
-    const [dMin, dMax] = speedDurationRange(cfg.speed);
-    const lane = pickLane(lanes);
+    const cfg = settingsRef.current;
+    const [baseMin, baseMax] = speedDurationRange(cfg.speed);
+    const dMin = hot ? baseMin * HOT_DURATION_FACTOR : baseMin;
+    const dMax = hot ? baseMax * HOT_DURATION_FACTOR : baseMax;
     const duration = rand(dMin, dMax);
+
     slot.busy = true;
     slot.lane = lane;
+    slot.hot = hot;
 
     const el = slot.el;
     el.textContent = text;
-    el.classList.toggle("is-hot", !!(comment.isHot || comment.likedCount >= 50));
+    el.classList.toggle("is-hot", hot);
     el.style.top = `${lanes[lane] ?? 10}%`;
+    el.style.zIndex = hot ? "3" : "1";
     el.style.animationDuration = `${duration}s`;
     el.style.display = "block";
     el.classList.remove("is-flying");
@@ -273,6 +382,7 @@ export function FmDanmaku({
     window.clearTimeout(spawnTimerRef.current);
     clearFlight();
     bufferRef.current = [];
+    hotReserveRef.current = [];
     archiveRef.current = [];
     seenIdsRef.current.clear();
     offsetRef.current = 0;

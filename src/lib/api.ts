@@ -196,6 +196,16 @@ export async function getLikedIds(uid: string): Promise<string[]> {
   }
 }
 
+export async function getRecordRecentSongs(limit = 100): Promise<Track[]> {
+  return call<Track[]>("get_record_recent_songs", { limit });
+}
+
+export async function getRecordRecentPlaylists(
+  limit = 100,
+): Promise<PlaylistCard[]> {
+  return call<PlaylistCard[]>("get_record_recent_playlists", { limit });
+}
+
 export async function setSongLike(
   trackId: string,
   like: boolean,

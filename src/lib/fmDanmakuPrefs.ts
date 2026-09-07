@@ -14,8 +14,8 @@ export const DEFAULT_DANMAKU_SETTINGS: DanmakuSettings = {
   area: "top",
 };
 
-const SETTINGS_KEY = "yunyin.fm.danmaku.settings";
-export const DANMAKU_ENABLED_KEY = "yunyin.fm.danmaku";
+const SETTINGS_KEY = "wyyyy.fm.danmaku.settings";
+export const DANMAKU_ENABLED_KEY = "wyyyy.fm.danmaku";
 
 const SPEEDS: DanmakuSpeed[] = ["slow", "normal", "fast"];
 const DENSITIES: DanmakuDensity[] = ["sparse", "normal", "dense"];
@@ -67,11 +67,11 @@ export function densitySpawnRange(density: DanmakuDensity): [number, number] {
 export function densityMaxConcurrent(density: DanmakuDensity): number {
   switch (density) {
     case "sparse":
-      return 10;
+      return 15;
     case "dense":
-      return 30;
+      return 60;
     default:
-      return 20;
+      return 30;
   }
 }
 
@@ -79,11 +79,11 @@ export function densityMaxConcurrent(density: DanmakuDensity): number {
 export function densityFetchLimit(density: DanmakuDensity): number {
   switch (density) {
     case "sparse":
-      return 12;
+      return 20;
     case "dense":
-      return 50;
+      return 80;
     default:
-      return 28;
+      return 40;
   }
 }
 
@@ -91,11 +91,11 @@ export function densityFetchLimit(density: DanmakuDensity): number {
 export function densityLowWater(density: DanmakuDensity): number {
   switch (density) {
     case "sparse":
-      return 4;
+      return 6;
     case "dense":
-      return 16;
+      return 24;
     default:
-      return 8;
+      return 12;
   }
 }
 
@@ -103,11 +103,11 @@ export function densityLowWater(density: DanmakuDensity): number {
 export function densityArchiveCap(density: DanmakuDensity): number {
   switch (density) {
     case "sparse":
-      return 40;
+      return 60;
     case "dense":
-      return 200;
+      return 300;
     default:
-      return 100;
+      return 150;
   }
 }
 

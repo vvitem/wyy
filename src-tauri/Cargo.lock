@@ -5332,6 +5332,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "wyyyy"
+version = "0.2.4"
+dependencies = [
+ "aes",
+ "base64 0.22.1",
+ "cbc",
+ "chrono",
+ "cipher",
+ "dirs",
+ "ecb",
+ "hex",
+ "md-5",
+ "num-bigint",
+ "num-traits",
+ "parking_lot",
+ "qrcode",
+ "rand 0.8.8",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "thiserror 2.0.20",
+ "tokio",
+ "url",
+ "urlencoding",
+]
+
+[[package]]
 name = "x11"
 version = "2.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5373,36 +5403,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "synstructure",
-]
-
-[[package]]
-name = "yunyin"
-version = "0.2.4"
-dependencies = [
- "aes",
- "base64 0.22.1",
- "cbc",
- "chrono",
- "cipher",
- "dirs",
- "ecb",
- "hex",
- "md-5",
- "num-bigint",
- "num-traits",
- "parking_lot",
- "qrcode",
- "rand 0.8.8",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "thiserror 2.0.20",
- "tokio",
- "url",
- "urlencoding",
 ]
 
 [[package]]

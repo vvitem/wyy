@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "雲音",
+  "productName": "WYYYY",
   "version": "0.2.4",
-  "identifier": "com.item.yunyin",
+  "identifier": "com.item.wyyyy",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "雲音",
+        "title": "WYYYY",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
