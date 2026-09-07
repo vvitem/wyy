@@ -43,6 +43,17 @@ jobs:
       - name: Install frontend deps
         run: pnpm install --frozen-lockfile
 
+      - name: Refresh NSIS plugin cache
+        shell: pwsh
+        run: |
+          $nsisCache = Join-Path $env:LOCALAPPDATA "tauri\NSIS"
+          if (Test-Path $nsisCache) {
+            Remove-Item -Recurse -Force $nsisCache
+            Write-Host "Cleared $nsisCache"
+          } else {
+            Write-Host "No NSIS cache at $nsisCache"
+          }
+
       - name: Build Windows NSIS
         run: pnpm tauri build --bundles nsis
 

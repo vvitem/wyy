@@ -1,6 +1,6 @@
 [package]
 name = "yunyin"
-version = "0.2.1"
+version = "0.2.2"
 description = "雲音 — cross-platform NetEase Cloud Music desktop client"
 authors = ["vvitem"]
 edition = "2021"
