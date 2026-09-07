@@ -2,6 +2,8 @@
 
 跨平台桌面端网易云音乐客户端（Mac + Windows），灵感来自 [Kumone](https://github.com/missuo/kumone) v0.3.16。
 
+仓库：[github.com/vvitem/wyy](https://github.com/vvitem/wyy) · 预编译包见 [Releases](https://github.com/vvitem/wyy/releases)
+
 **栈**：Tauri 2 · Rust 核心 · React + Vite + TypeScript  
 **视觉**：Vinyl Night（深色 + `#EC4141`），签名动作 = 底栏封面主色 bleed
 
