@@ -16,7 +16,7 @@ import {
   IconSliders,
 } from "../components/Icon";
 import { SyncedLyricLine } from "../components/SyncedLyricLine";
-import { fmGet, fmTrash } from "../lib/api";
+import { fmGet, fmTrash, playerQueue } from "../lib/api";
 import { ambientCoverUrl } from "../lib/coverUrl";
 import {
   AREA_LABELS,
@@ -180,6 +180,25 @@ export function FmView({
     setLoading(true);
     setError(null);
     try {
+      // Coming back to FM while something is already playing: restore the
+      // live player queue instead of fetching a brand-new fmGet() batch
+      // (that made the stage jump to unrelated songs).
+      if (preservePlayback && activeTrack) {
+        const queue = await playerQueue();
+        if (signal?.cancelled) return;
+        if (queue.length > 0 && queue.some((t) => t.id === activeTrack.id)) {
+          setTracks(queue);
+          tracksRef.current = queue;
+          setIndex(Math.max(0, queue.findIndex((t) => t.id === activeTrack.id)));
+          return;
+        }
+        // Foreign / empty queue — show the current track, don't steal playback.
+        setTracks([activeTrack]);
+        tracksRef.current = [activeTrack];
+        setIndex(0);
+        return;
+      }
+
       const list = await fmGet();
       if (signal?.cancelled) return;
       setTracks(list);
