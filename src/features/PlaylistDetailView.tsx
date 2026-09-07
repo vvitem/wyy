@@ -13,6 +13,16 @@ interface Props {
   activeId: string | null;
   onBack: () => void;
   onPlay: (track: Track, queue: Track[]) => void;
+  onPlayAll?: () => void;
+  collected?: boolean;
+  canCollect?: boolean;
+  collectBusy?: boolean;
+  onToggleCollect?: () => void;
+  /** Own playlist: show 添加歌曲 instead of collect. */
+  canAddTracks?: boolean;
+  onAddTracks?: () => void;
+  canRename?: boolean;
+  onRename?: () => void;
   likedIds?: Set<string>;
   canLike?: boolean;
   onToggleLike?: (track: Track) => void;
@@ -27,11 +37,29 @@ export function PlaylistDetailView({
   activeId,
   onBack,
   onPlay,
+  onPlayAll,
+  collected = false,
+  canCollect = false,
+  collectBusy = false,
+  onToggleCollect,
+  canAddTracks = false,
+  onAddTracks,
+  canRename = false,
+  onRename,
   likedIds,
   canLike,
   onToggleLike,
 }: Props) {
   const showSkeleton = !!loading && tracks.length === 0;
+  const canPlayAll = tracks.length > 0;
+
+  const handlePlayAll = () => {
+    if (onPlayAll) {
+      onPlayAll();
+    } else if (tracks[0]) {
+      onPlay(tracks[0], tracks);
+    }
+  };
 
   return (
     <div className="plist">
@@ -59,6 +87,44 @@ export function PlaylistDetailView({
               ? "加载中…"
               : subtitle || `${tracks.length} 首`}
           </p>
+          <div className="plist__actions">
+            <button
+              type="button"
+              className="plist__btn plist__btn--primary"
+              disabled={!canPlayAll}
+              onClick={handlePlayAll}
+            >
+              播放全部
+            </button>
+            {canAddTracks ? (
+              <button
+                type="button"
+                className="plist__btn plist__btn--ghost"
+                onClick={onAddTracks}
+              >
+                添加歌曲
+              </button>
+            ) : canCollect ? (
+              <button
+                type="button"
+                className={`plist__btn plist__btn--ghost${collected ? " is-collected" : ""}`}
+                aria-pressed={collected}
+                disabled={collectBusy}
+                onClick={onToggleCollect}
+              >
+                {collected ? "已收藏" : "收藏歌单"}
+              </button>
+            ) : null}
+            {canRename ? (
+              <button
+                type="button"
+                className="plist__btn plist__btn--ghost"
+                onClick={onRename}
+              >
+                重命名
+              </button>
+            ) : null}
+          </div>
         </div>
       </header>
 

@@ -251,19 +251,128 @@ html.is-window-fullscreen .nowplaying {
 
 @media (min-width: 1400px) {
   .nowplaying__body {
-    max-width: 1280px;
+    max-width: min(1520px, 94vw);
     margin-inline: auto;
     width: 100%;
-    padding-inline: 64px;
+    padding-inline: clamp(48px, 5vw, 80px);
+    gap: clamp(36px, 4vw, 56px);
   }
 }
 
-@media (min-height: 900px) {
+@media (min-height: 800px) {
   .nowplaying__vinyl-wrap,
   .nowplaying__vinyl {
-    width: min(320px, 36vh);
-    height: min(320px, 36vh);
+    width: min(380px, 42vh);
+    height: min(380px, 42vh);
   }
+}
+
+@media (min-height: 980px) {
+  .nowplaying__vinyl-wrap,
+  .nowplaying__vinyl {
+    width: min(440px, 46vh);
+    height: min(440px, 46vh);
+  }
+}
+
+/* Fullscreen / maximized: fill the stage — vinyl + lyrics should dominate */
+html.is-window-fullscreen .nowplaying__body,
+html.is-window-tiled .nowplaying__body {
+  max-width: min(1680px, 94vw);
+  margin-inline: auto;
+  width: 100%;
+  padding: 20px clamp(40px, 5vw, 96px) 24px;
+  gap: clamp(40px, 5vw, 80px);
+  grid-template-columns: minmax(360px, 0.95fr) minmax(400px, 1.15fr);
+  /* stretch so lyrics get a bounded height and can scroll */
+  align-items: stretch;
+}
+
+html.is-window-fullscreen .nowplaying__stage,
+html.is-window-tiled .nowplaying__stage {
+  align-self: center;
+}
+
+html.is-window-fullscreen .nowplaying__vinyl-wrap,
+html.is-window-fullscreen .nowplaying__vinyl,
+html.is-window-tiled .nowplaying__vinyl-wrap,
+html.is-window-tiled .nowplaying__vinyl {
+  width: min(520px, 48vh, 46vw);
+  height: min(520px, 48vh, 46vw);
+}
+
+html.is-window-fullscreen .nowplaying__title,
+html.is-window-tiled .nowplaying__title {
+  margin-top: 36px;
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  max-width: 22ch;
+}
+
+html.is-window-fullscreen .nowplaying__artists,
+html.is-window-tiled .nowplaying__artists {
+  font-size: clamp(1.05rem, 1.5vw, 1.4rem);
+}
+
+html.is-window-fullscreen .nowplaying__like,
+html.is-window-fullscreen .nowplaying__comments,
+html.is-window-tiled .nowplaying__like,
+html.is-window-tiled .nowplaying__comments {
+  width: 46px;
+  height: 46px;
+}
+
+html.is-window-fullscreen .nowplaying__line-text,
+html.is-window-tiled .nowplaying__line-text {
+  /* base (upcoming) stays compact; active/past sized via line state */
+  font-size: clamp(0.9rem, 1.25vw, 1.05rem);
+}
+
+html.is-window-fullscreen .nowplaying__line.is-active .nowplaying__line-text,
+html.is-window-tiled .nowplaying__line.is-active .nowplaying__line-text {
+  font-size: clamp(1.45rem, 2.4vw, 1.9rem);
+}
+
+html.is-window-fullscreen .nowplaying__line.is-past .nowplaying__line-text,
+html.is-window-tiled .nowplaying__line.is-past .nowplaying__line-text {
+  font-size: clamp(0.85rem, 1.15vw, 0.98rem);
+}
+
+html.is-window-fullscreen .nowplaying__line,
+html.is-window-tiled .nowplaying__line {
+  padding: 10px 18px;
+  gap: 4px;
+}
+
+html.is-window-fullscreen .nowplaying__line.is-active,
+html.is-window-tiled .nowplaying__line.is-active {
+  padding: 14px 18px;
+}
+
+html.is-window-fullscreen .nowplaying__line-sub,
+html.is-window-tiled .nowplaying__line-sub {
+  font-size: var(--text-xs);
+}
+
+html.is-window-fullscreen .nowplaying__line.is-active .nowplaying__line-sub,
+html.is-window-tiled .nowplaying__line.is-active .nowplaying__line-sub {
+  font-size: var(--text-sm);
+}
+
+html.is-window-fullscreen .nowplaying__dock,
+html.is-window-tiled .nowplaying__dock {
+  padding: 12px clamp(48px, 8vw, 140px) 36px;
+}
+
+html.is-window-fullscreen .nowplaying__seek,
+html.is-window-tiled .nowplaying__seek {
+  margin-bottom: 18px;
+  font-size: var(--text-sm);
+}
+
+html.is-window-fullscreen .nowplaying__controls .icon-btn--primary,
+html.is-window-tiled .nowplaying__controls .icon-btn--primary {
+  width: 64px;
+  height: 64px;
 }
 
 .nowplaying__stage {
@@ -323,9 +432,13 @@ html.is-window-fullscreen .nowplaying {
 }
 
 .nowplaying__cover {
+  width: 78% !important;
+  height: 78% !important;
+  max-width: none;
   border-radius: 50% !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--bg) 70%, transparent);
   z-index: 1;
+  object-fit: cover;
 }
 
 .nowplaying__title,
@@ -436,6 +549,8 @@ html.is-window-fullscreen .nowplaying {
 
 .nowplaying__lyrics {
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
@@ -446,9 +561,13 @@ html.is-window-fullscreen .nowplaying {
 
 .nowplaying__lyric-scroll.scroll-area {
   flex: 1;
-  padding: 20% 12px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* Extra vertical pad so first/last lines can sit dead-center */
+  padding: min(42%, 38vh) 12px;
   scroll-behavior: smooth;
-  /* Idle: no scrollbar chrome at all */
+  /* Idle: no scrollbar chrome — reveal on hover / while scrolling */
   scrollbar-width: none;
   scrollbar-color: transparent transparent;
 }
@@ -463,7 +582,6 @@ html.is-window-fullscreen .nowplaying {
   background: transparent;
 }
 
-/* Hover or user scroll/drag — reveal for a moment */
 .nowplaying__lyric-scroll.scroll-area:hover,
 .nowplaying__lyric-scroll.scroll-area.is-scrolling {
   scrollbar-width: thin;
@@ -488,9 +606,6 @@ html.is-window-fullscreen .nowplaying {
   background-clip: padding-box;
 }
 
-/* Immersive chrome-off: keep bar hidden even if still hovering */
-/* (legacy class removed — top chrome is CSS :hover only) */
-
 .nowplaying__lyric-scroll.is-seeking {
   scroll-behavior: auto;
 }
@@ -511,16 +626,19 @@ html.is-window-fullscreen .nowplaying {
 .nowplaying__line {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   width: 100%;
-  padding: 14px 18px;
+  padding: 10px 18px;
   border-radius: var(--radius-md);
   text-align: left;
   color: var(--faint);
+  transform-origin: left center;
   transition:
     color var(--motion-lyric-active),
     background var(--motion-lyric-active),
-    transform var(--motion-lyric-active);
+    transform var(--motion-lyric-active),
+    padding var(--motion-lyric-active),
+    opacity var(--motion-lyric-active);
 }
 
 .nowplaying__line:hover {
@@ -529,32 +647,52 @@ html.is-window-fullscreen .nowplaying {
 }
 
 .nowplaying__line.is-past {
-  color: color-mix(in srgb, var(--muted) 55%, transparent);
+  color: color-mix(in srgb, var(--muted) 50%, transparent);
+  opacity: 0.72;
 }
 
 .nowplaying__line.is-active {
   color: var(--ink);
   background: color-mix(in srgb, var(--np-accent) 12%, transparent);
   transform: translateX(6px);
+  opacity: 1;
+  padding: 14px 18px;
 }
 
 .nowplaying__line-text {
   font-family: var(--font-display);
-  font-size: clamp(1.05rem, 1.6vw, 1.35rem);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: clamp(0.88rem, 1.2vw, 1.05rem);
+  font-weight: 500;
+  letter-spacing: -0.015em;
   line-height: 1.35;
+  transition:
+    font-size var(--motion-lyric-active),
+    font-weight var(--motion-lyric-active),
+    letter-spacing var(--motion-lyric-active);
+}
+
+.nowplaying__line.is-past .nowplaying__line-text {
+  font-size: clamp(0.82rem, 1.1vw, 0.98rem);
+  font-weight: 500;
 }
 
 .nowplaying__line.is-active .nowplaying__line-text {
-  letter-spacing: -0.015em;
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   text-shadow: none;
 }
 
 .nowplaying__line-sub {
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: inherit;
   opacity: 0.7;
+  transition: font-size var(--motion-lyric-active);
+}
+
+.nowplaying__line.is-active .nowplaying__line-sub {
+  font-size: var(--text-sm);
+  opacity: 0.78;
 }
 
 .nowplaying__dock {
@@ -680,8 +818,8 @@ html.is-window-fullscreen .nowplaying {
     height: 200px;
   }
   .nowplaying__cover {
-    width: 150px !important;
-    height: 150px !important;
+    width: 78% !important;
+    height: 78% !important;
   }
   .nowplaying__lyrics {
     min-height: 220px;

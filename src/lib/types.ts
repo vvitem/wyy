@@ -18,6 +18,8 @@ export interface PlaylistCard {
   name: string;
   coverUrl: string;
   trackCount: number;
+  creatorId?: string;
+  specialType?: number;
 }
 
 export interface HomeFeed {
@@ -30,6 +32,8 @@ export interface HomeFeed {
 export interface PlaylistDetail {
   playlist: PlaylistCard;
   tracks: Track[];
+  subscribed?: boolean;
+  creatorId?: string;
 }
 
 export interface CloudPage {

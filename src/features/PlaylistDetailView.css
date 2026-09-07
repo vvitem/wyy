@@ -80,11 +80,73 @@
   font-size: var(--text-sm);
 }
 
+.plist__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.plist__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1),
+    opacity var(--dur-1);
+}
+
+.plist__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.plist__btn--primary {
+  background: var(--accent);
+  color: white;
+}
+
+.plist__btn--primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.plist__btn--ghost {
+  color: var(--muted);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.plist__btn--ghost:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.plist__btn--ghost.is-collected {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
 .plist__empty {
   margin: 0;
   padding: 28px;
   text-align: center;
   color: var(--muted);
+}
+
+.plist__empty-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0 28px;
 }
 
 .plist__list {

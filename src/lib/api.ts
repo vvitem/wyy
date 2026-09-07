@@ -210,3 +210,42 @@ export async function getSongComments(
 ): Promise<CommentPage> {
   return call<CommentPage>("get_song_comments", { trackId, limit, offset });
 }
+
+export async function setPlaylistSubscribe(
+  playlistId: string,
+  subscribe: boolean,
+): Promise<{ playlistId: string; subscribed: boolean }> {
+  return call("set_playlist_subscribe", { playlistId, subscribe });
+}
+
+export async function createPlaylist(name: string): Promise<PlaylistCard> {
+  return call<PlaylistCard>("create_playlist", { name });
+}
+
+export async function renamePlaylist(
+  playlistId: string,
+  name: string,
+): Promise<{ playlistId: string; name: string }> {
+  return call("rename_playlist", { playlistId, name });
+}
+
+export async function playlistTracksManipulate(
+  op: "add" | "del",
+  playlistId: string,
+  trackIds: string[],
+): Promise<{ playlistId: string; op: string; trackIds: string[] }> {
+  return call("playlist_tracks_manipulate", {
+    op,
+    playlistId,
+    trackIds,
+  });
+}
+
+export async function getSongsDetail(ids: string[]): Promise<Track[]> {
+  if (ids.length === 0) return [];
+  try {
+    return await call<Track[]>("get_songs_detail", { ids });
+  } catch {
+    return [];
+  }
+}

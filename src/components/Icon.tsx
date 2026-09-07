@@ -207,6 +207,34 @@ export function IconExpand({ size = 16, className }: Props) {
   );
 }
 
+export function IconPlus({ size = 16, className }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        d="M12 5v14M5 12h14"
+      />
+    </svg>
+  );
+}
+
+export function IconSliders({ size = 16, className }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        d="M4 8h10M18 8h2M12 8a2 2 0 1 0 0-.01M4 16h2M10 16h10M8 16a2 2 0 1 0 0-.01"
+      />
+    </svg>
+  );
+}
+
 export function IconCompress({ size = 16, className }: Props) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>

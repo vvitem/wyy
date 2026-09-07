@@ -1,8 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlaylistCard, Track } from "../lib/types";
 import { EmptyState } from "../components/EmptyState";
-import { getPlaylistDetail, getUserPlaylists } from "../lib/api";
+import { AddTracksModal } from "../components/AddTracksModal";
+import {
+  getPlaylistDetail,
+  getUserPlaylists,
+  playlistTracksManipulate,
+  setPlaylistSubscribe,
+} from "../lib/api";
 import { sizedCoverUrl } from "../lib/coverUrl";
+import { pushRecentPlaylist } from "../lib/recentStore";
 import { PlaylistDetailView } from "./PlaylistDetailView";
 import "./LibraryView.css";
 
@@ -15,6 +22,7 @@ interface Props {
   onGoDiscover: () => void;
   likedIds?: Set<string>;
   onToggleLike?: (track: Track) => void;
+  onToast?: (msg: string) => void;
 }
 
 export function LibraryView({
@@ -26,6 +34,7 @@ export function LibraryView({
   onGoDiscover,
   likedIds,
   onToggleLike,
+  onToast,
 }: Props) {
   const [tab, setTab] = useState<"liked" | "playlists">("liked");
   const [playlists, setPlaylists] = useState<PlaylistCard[]>([]);
@@ -36,6 +45,13 @@ export function LibraryView({
   const [detailCover, setDetailCover] = useState("");
   const [detailTracks, setDetailTracks] = useState<Track[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailSubscribed, setDetailSubscribed] = useState(false);
+  const [detailCreatorId, setDetailCreatorId] = useState("");
+  const [detailSpecialType, setDetailSpecialType] = useState(0);
+  const [collectBusy, setCollectBusy] = useState(false);
+  const collectBusyRef = useRef(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addBusy, setAddBusy] = useState(false);
 
   useEffect(() => {
     if (!loggedIn || !userId) return;
@@ -61,17 +77,70 @@ export function LibraryView({
     setDetailId(p.id);
     setDetailTitle(p.name);
     setDetailCover(p.coverUrl);
+    setDetailCreatorId(p.creatorId ?? "");
+    setDetailSpecialType(p.specialType ?? 0);
+    setDetailSubscribed(false);
     setDetailLoading(true);
+    pushRecentPlaylist(p);
     try {
       const detail = await getPlaylistDetail(p.id);
       setDetailTracks(detail.tracks);
       setDetailTitle(detail.playlist.name);
       setDetailCover(detail.playlist.coverUrl);
+      setDetailSubscribed(!!detail.subscribed);
+      setDetailCreatorId(
+        detail.creatorId || detail.playlist.creatorId || p.creatorId || "",
+      );
+      setDetailSpecialType(detail.playlist.specialType ?? p.specialType ?? 0);
+      pushRecentPlaylist({
+        ...detail.playlist,
+        creatorId:
+          detail.creatorId || detail.playlist.creatorId || p.creatorId,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setDetailId(null);
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const toggleCollect = async () => {
+    if (!detailId || !loggedIn) return;
+    if (collectBusyRef.current) return;
+    const next = !detailSubscribed;
+    collectBusyRef.current = true;
+    setCollectBusy(true);
+    setDetailSubscribed(next);
+    try {
+      await setPlaylistSubscribe(detailId, next);
+    } catch (e) {
+      setDetailSubscribed(!next);
+      setError(e instanceof Error ? e.message : String(e) || "收藏失败");
+    } finally {
+      collectBusyRef.current = false;
+      setCollectBusy(false);
+    }
+  };
+
+  const handleAddTracks = async (tracks: Track[]) => {
+    if (!detailId || tracks.length === 0) return;
+    setAddBusy(true);
+    try {
+      await playlistTracksManipulate(
+        "add",
+        detailId,
+        tracks.map((t) => t.id),
+      );
+      setAddOpen(false);
+      onToast?.(`已添加 ${tracks.length} 首`);
+      const detail = await getPlaylistDetail(detailId);
+      setDetailTracks(detail.tracks);
+      setDetailCover(detail.playlist.coverUrl);
+    } catch (e) {
+      onToast?.(e instanceof Error ? e.message : String(e) || "添加失败");
+    } finally {
+      setAddBusy(false);
     }
   };
 
@@ -87,19 +156,40 @@ export function LibraryView({
   }
 
   if (detailId) {
+    const isOwn = !!userId && detailCreatorId === userId;
+    const canAddTracks = isOwn && detailSpecialType !== 5;
+    const canCollect = !!userId && !isOwn;
     return (
-      <PlaylistDetailView
-        title={detailTitle}
-        coverUrl={detailCover}
-        tracks={detailTracks}
-        loading={detailLoading}
-        activeId={activeId}
-        onBack={() => setDetailId(null)}
-        onPlay={onPlay}
-        likedIds={likedIds}
-        canLike={loggedIn}
-        onToggleLike={onToggleLike}
-      />
+      <>
+        <PlaylistDetailView
+          title={detailTitle}
+          coverUrl={detailCover}
+          tracks={detailTracks}
+          loading={detailLoading}
+          activeId={activeId}
+          onBack={() => setDetailId(null)}
+          onPlay={onPlay}
+          collected={detailSubscribed}
+          canCollect={canCollect}
+          collectBusy={collectBusy}
+          onToggleCollect={() => void toggleCollect()}
+          canAddTracks={canAddTracks}
+          onAddTracks={() => setAddOpen(true)}
+          likedIds={likedIds}
+          canLike={loggedIn}
+          onToggleLike={onToggleLike}
+        />
+        <AddTracksModal
+          open={addOpen}
+          busy={addBusy}
+          userId={userId}
+          excludeIds={new Set(detailTracks.map((t) => t.id))}
+          onClose={() => {
+            if (!addBusy) setAddOpen(false);
+          }}
+          onConfirm={(tracks) => void handleAddTracks(tracks)}
+        />
+      </>
     );
   }
 
@@ -113,6 +203,8 @@ export function LibraryView({
         <h1>我的</h1>
         <p className="library__lead">喜欢的音乐与歌单，登录后与账号同步。</p>
       </header>
+
+      {error ? <p className="library__error">{error}</p> : null}
 
       <div className="library__tabs" role="tablist" aria-label="我的音乐分类">
         <button
@@ -134,8 +226,6 @@ export function LibraryView({
           歌单
         </button>
       </div>
-
-      {error ? <p className="library__error">{error}</p> : null}
 
       {tab === "liked" ? (
         liked ? (
@@ -191,7 +281,10 @@ export function LibraryView({
             </button>
           ))}
           {!loading && rest.length === 0 ? (
-            <EmptyState title="还没有歌单" body="收藏或自建歌单后，会整齐排在这里。" />
+            <EmptyState
+              title="还没有歌单"
+              body="收藏或自建歌单后，会整齐排在这里。"
+            />
           ) : null}
         </div>
       )}

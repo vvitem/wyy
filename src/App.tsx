@@ -5,9 +5,11 @@ import {
   authQrPoll,
   authQrStart,
   authStatus,
+  createPlaylist,
   getHomeFeed,
   getLikedIds,
   getPlaylistDetail,
+  getUserPlaylists,
   playTrack,
   playerCycleRepeat,
   playerJumpQueue,
@@ -17,10 +19,20 @@ import {
   playerSetQueue,
   playerSetShuffle,
   playerToggle,
+  playlistTracksManipulate,
+  renamePlaylist,
   resolvePlayUrl,
+  setPlaylistSubscribe,
   setSongLike,
 } from "./lib/api";
 import { ambientCoverUrl } from "./lib/coverUrl";
+import {
+  loadRecentPlaylists,
+  loadRecentSongs,
+  pushRecentPlaylist,
+  pushRecentSong,
+  renameRecentPlaylist,
+} from "./lib/recentStore";
 import type {
   AccountProfile,
   HomeFeed,
@@ -35,12 +47,15 @@ import { AppToast } from "./components/AppToast";
 import { QueueDrawer } from "./components/QueueDrawer";
 import { CommentsDrawer } from "./components/CommentsDrawer";
 import { LoginModal } from "./components/LoginModal";
+import { CreatePlaylistModal } from "./components/CreatePlaylistModal";
+import { AddTracksModal } from "./components/AddTracksModal";
 import { HomeView } from "./features/HomeView";
 import { DailyView } from "./features/DailyView";
 import { PlaylistDetailView } from "./features/PlaylistDetailView";
 import { FmView } from "./features/FmView";
 import { LibraryView } from "./features/LibraryView";
 import { CloudView } from "./features/CloudView";
+import { RecentView } from "./features/RecentView";
 import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
 import "./App.css";
@@ -132,7 +147,23 @@ function App() {
     coverUrl: string;
     tracks: Track[];
     loading: boolean;
+    subscribed: boolean;
+    creatorId: string;
+    specialType: number;
   } | null>(null);
+  const [createdPlaylists, setCreatedPlaylists] = useState<PlaylistCard[]>([]);
+  const collectBusyRef = useRef(false);
+  const [collectBusy, setCollectBusy] = useState(false);
+  const [createPlOpen, setCreatePlOpen] = useState(false);
+  const [createPlBusy, setCreatePlBusy] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<PlaylistCard | null>(null);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [addTracksOpen, setAddTracksOpen] = useState(false);
+  const [addTracksBusy, setAddTracksBusy] = useState(false);
+  const [recentSongs, setRecentSongs] = useState<Track[]>(() => loadRecentSongs());
+  const [recentPlaylists, setRecentPlaylists] = useState<PlaylistCard[]>(() =>
+    loadRecentPlaylists(),
+  );
 
   const loadFeed = useCallback(async () => {
     setLoading(true);
@@ -151,17 +182,33 @@ function App() {
     setLikedIds(new Set(ids));
   }, []);
 
+  const loadCreatedPlaylists = useCallback(async (uid: string) => {
+    try {
+      const list = await getUserPlaylists(uid);
+      const created = list.filter(
+        (p) =>
+          (p.specialType ?? 0) !== 5 &&
+          (!p.creatorId || p.creatorId === uid),
+      );
+      setCreatedPlaylists(created.slice(0, 12));
+    } catch {
+      setCreatedPlaylists([]);
+    }
+  }, []);
+
   const refreshAuth = useCallback(async () => {
     const status = await authStatus();
     setLoggedIn(status.loggedIn);
     setProfile(status.profile);
     if (status.loggedIn && status.profile?.userId) {
       void loadLiked(status.profile.userId);
+      void loadCreatedPlaylists(status.profile.userId);
     } else {
       setLikedIds(new Set());
+      setCreatedPlaylists([]);
     }
     return status.loggedIn;
-  }, [loadLiked]);
+  }, [loadLiked, loadCreatedPlaylists]);
 
   useEffect(() => {
     let cancelled = false;
@@ -424,6 +471,7 @@ function App() {
           setPositionMs(0);
           setDurationMs(next.current.durationMs || 0);
           setSnapshot(next);
+          setRecentSongs(pushRecentSong(next.current));
           try {
             const cached = urlCacheRef.current.get(next.current.id);
             if (cached) {
@@ -501,6 +549,7 @@ function App() {
         setDurationMs(track.durationMs || 0);
         setQueue(list.length ? list : [track]);
         queueRef.current = list.length ? list : [track];
+        setRecentSongs(pushRecentSong(track));
         if (url.message) setToast(url.message);
         else if (url.via === "unblock") setToast(`已解锁 · ${track.name}`);
         await refreshQueue();
@@ -554,6 +603,7 @@ function App() {
       setPositionMs(0);
       setDurationMs(next.current.durationMs || 0);
       setSnapshot(next);
+      setRecentSongs(pushRecentSong(next.current));
       try {
         const list = queueRef.current;
         const cached = urlCacheRef.current.get(next.current.id);
@@ -570,6 +620,7 @@ function App() {
           setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
         }
         prefetchNextUrl(list, next.current.id);
+        setRecentSongs(pushRecentSong(next.current));
       } catch (e) {
         if (gen !== playGenRef.current) return;
         setToast(e instanceof Error ? e.message : "下一首失败");
@@ -597,6 +648,7 @@ function App() {
       setPositionMs(0);
       setDurationMs(next.current.durationMs || 0);
       setSnapshot(next);
+      setRecentSongs(pushRecentSong(next.current));
       try {
         const list = queueRef.current;
         const cached = urlCacheRef.current.get(next.current.id);
@@ -613,6 +665,7 @@ function App() {
           setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
         }
         prefetchNextUrl(list, next.current.id);
+        setRecentSongs(pushRecentSong(next.current));
       } catch (e) {
         if (gen !== playGenRef.current) return;
         setToast(e instanceof Error ? e.message : "上一首失败");
@@ -621,27 +674,185 @@ function App() {
   }, [handleSeek, loadAudioUrl, positionMs, prefetchNextUrl, stopAudioElement]);
 
   const openPlaylist = useCallback(async (p: PlaylistCard) => {
+    setRecentPlaylists(pushRecentPlaylist(p));
     setHomeDetail({
       id: p.id,
       title: p.name,
       coverUrl: p.coverUrl,
       tracks: [],
       loading: true,
+      subscribed: false,
+      creatorId: p.creatorId ?? "",
+      specialType: p.specialType ?? 0,
     });
     try {
       const detail = await getPlaylistDetail(p.id);
+      const creatorId =
+        detail.creatorId ||
+        detail.playlist.creatorId ||
+        p.creatorId ||
+        "";
+      const card: PlaylistCard = {
+        ...detail.playlist,
+        creatorId,
+      };
+      setRecentPlaylists(pushRecentPlaylist(card));
       setHomeDetail({
         id: detail.playlist.id,
         title: detail.playlist.name,
         coverUrl: detail.playlist.coverUrl,
         tracks: detail.tracks,
         loading: false,
+        subscribed: !!detail.subscribed,
+        creatorId,
+        specialType: detail.playlist.specialType ?? p.specialType ?? 0,
       });
     } catch (e) {
       setToast(e instanceof Error ? e.message : "歌单加载失败");
       setHomeDetail(null);
     }
   }, []);
+
+  const handleToggleCollect = useCallback(async () => {
+    if (!homeDetail) return;
+    if (!loggedIn) {
+      setToast("登录后才能收藏歌单");
+      setLoginOpen(true);
+      return;
+    }
+    if (collectBusyRef.current) return;
+    const next = !homeDetail.subscribed;
+    collectBusyRef.current = true;
+    setCollectBusy(true);
+    setHomeDetail((d) => (d ? { ...d, subscribed: next } : d));
+    try {
+      await setPlaylistSubscribe(homeDetail.id, next);
+      setToast(next ? `已收藏 · ${homeDetail.title}` : `已取消收藏 · ${homeDetail.title}`);
+      if (profile?.userId) void loadCreatedPlaylists(profile.userId);
+    } catch (e) {
+      setHomeDetail((d) => (d ? { ...d, subscribed: !next } : d));
+      setToast(e instanceof Error ? e.message : String(e) || "收藏失败");
+    } finally {
+      collectBusyRef.current = false;
+      setCollectBusy(false);
+    }
+  }, [homeDetail, loadCreatedPlaylists, loggedIn, profile?.userId]);
+
+  const openCreatePlaylist = useCallback(() => {
+    if (!loggedIn) {
+      setToast("登录后才能创建歌单");
+      setLoginOpen(true);
+      return;
+    }
+    setRenameTarget(null);
+    setCreatePlOpen(true);
+  }, [loggedIn]);
+
+  const openRenamePlaylist = useCallback(
+    (p: PlaylistCard) => {
+      if (!loggedIn) {
+        setToast("登录后才能重命名歌单");
+        setLoginOpen(true);
+        return;
+      }
+      setCreatePlOpen(false);
+      setRenameTarget(p);
+    },
+    [loggedIn],
+  );
+
+  const handleCreatePlaylist = useCallback(
+    async (name: string) => {
+      if (createPlBusy) return;
+      setCreatePlBusy(true);
+      try {
+        const card = await createPlaylist(name);
+        setCreatePlOpen(false);
+        setToast(`已创建 · ${card.name}`);
+        if (profile?.userId) await loadCreatedPlaylists(profile.userId);
+        void openPlaylist({
+          ...card,
+          creatorId: card.creatorId || profile?.userId || "",
+        });
+      } catch (e) {
+        setToast(e instanceof Error ? e.message : String(e) || "创建失败");
+      } finally {
+        setCreatePlBusy(false);
+      }
+    },
+    [createPlBusy, loadCreatedPlaylists, openPlaylist, profile?.userId],
+  );
+
+  const handleRenamePlaylist = useCallback(
+    async (name: string) => {
+      if (!renameTarget || renameBusy) return;
+      const id = renameTarget.id;
+      setRenameBusy(true);
+      try {
+        const res = await renamePlaylist(id, name);
+        setRenameTarget(null);
+        setToast(`已重命名 · ${res.name}`);
+        setCreatedPlaylists((list) =>
+          list.map((p) => (p.id === id ? { ...p, name: res.name } : p)),
+        );
+        setHomeDetail((d) =>
+          d && d.id === id ? { ...d, title: res.name } : d,
+        );
+        setRecentPlaylists(renameRecentPlaylist(id, res.name));
+      } catch (e) {
+        setToast(e instanceof Error ? e.message : String(e) || "重命名失败");
+      } finally {
+        setRenameBusy(false);
+      }
+    },
+    [renameBusy, renameTarget],
+  );
+
+  const handleAddTracks = useCallback(
+    async (tracks: Track[]) => {
+      if (!homeDetail || tracks.length === 0) return;
+      setAddTracksBusy(true);
+      try {
+        await playlistTracksManipulate(
+          "add",
+          homeDetail.id,
+          tracks.map((t) => t.id),
+        );
+        setAddTracksOpen(false);
+        setToast(`已添加 ${tracks.length} 首 · ${homeDetail.title}`);
+        const detail = await getPlaylistDetail(homeDetail.id);
+        setHomeDetail((d) =>
+          d
+            ? {
+                ...d,
+                tracks: detail.tracks,
+                coverUrl: detail.playlist.coverUrl || d.coverUrl,
+                specialType: detail.playlist.specialType ?? d.specialType,
+                creatorId:
+                  detail.creatorId ||
+                  detail.playlist.creatorId ||
+                  d.creatorId,
+              }
+            : d,
+        );
+        if (profile?.userId) void loadCreatedPlaylists(profile.userId);
+      } catch (e) {
+        setToast(e instanceof Error ? e.message : String(e) || "添加失败");
+      } finally {
+        setAddTracksBusy(false);
+      }
+    },
+    [homeDetail, loadCreatedPlaylists, profile?.userId],
+  );
+
+  const isOwnPlaylist = useCallback(
+    (detail: { id: string; creatorId: string } | null) => {
+      if (!detail || !profile?.userId) return false;
+      if (detail.creatorId && detail.creatorId === profile.userId) return true;
+      return createdPlaylists.some((p) => p.id === detail.id);
+    },
+    [createdPlaylists, profile?.userId],
+  );
 
   const handleToggleLike = useCallback(
     async (track?: Track | null) => {
@@ -708,10 +919,64 @@ function App() {
         title={snapshot.current?.name ? `${snapshot.current.name} · 雲音` : "雲音"}
         playing={snapshot.playing}
       />
-      <Sidebar active={nav} onNavigate={goNav} />
+      <Sidebar
+        active={nav}
+        onNavigate={goNav}
+        loggedIn={loggedIn}
+        createdPlaylists={createdPlaylists}
+        activePlaylistId={homeDetail?.id ?? null}
+        onOpenPlaylist={(p) => void openPlaylist(p)}
+        onCreatePlaylist={openCreatePlaylist}
+        onRenamePlaylist={openRenamePlaylist}
+      />
       <div className="shell__main">
         <main className="shell__content scroll-area" id="main">
-          {nav === "daily" ? (
+          {homeDetail ? (
+            <PlaylistDetailView
+              title={homeDetail.title}
+              coverUrl={homeDetail.coverUrl}
+              tracks={homeDetail.tracks}
+              loading={homeDetail.loading}
+              activeId={snapshot.current?.id ?? null}
+              onBack={() => setHomeDetail(null)}
+              onPlay={handlePlay}
+              onPlayAll={() => {
+                if (homeDetail.tracks[0]) {
+                  void handlePlay(homeDetail.tracks[0], homeDetail.tracks);
+                }
+              }}
+              collected={homeDetail.subscribed}
+              canCollect={
+                !!profile?.userId &&
+                !isOwnPlaylist(homeDetail) &&
+                !!homeDetail.creatorId
+              }
+              collectBusy={collectBusy}
+              onToggleCollect={() => void handleToggleCollect()}
+              canAddTracks={
+                isOwnPlaylist(homeDetail) && homeDetail.specialType !== 5
+              }
+              onAddTracks={() => setAddTracksOpen(true)}
+              canRename={
+                isOwnPlaylist(homeDetail) && homeDetail.specialType !== 5
+              }
+              onRename={() => {
+                if (!homeDetail) return;
+                openRenamePlaylist({
+                  id: homeDetail.id,
+                  name: homeDetail.title,
+                  coverUrl: homeDetail.coverUrl,
+                  trackCount: homeDetail.tracks.length,
+                  creatorId: homeDetail.creatorId,
+                  specialType: homeDetail.specialType,
+                });
+              }}
+              likedIds={likedIds}
+              canLike={loggedIn}
+              onToggleLike={(t) => void handleToggleLike(t)}
+            />
+          ) : null}
+          {!homeDetail && nav === "daily" ? (
             <DailyView
               tracks={feed?.daily ?? []}
               loading={loading}
@@ -723,37 +988,22 @@ function App() {
               onLogin={() => setLoginOpen(true)}
             />
           ) : null}
-          {nav === "home" ? (
-            homeDetail ? (
-              <PlaylistDetailView
-                title={homeDetail.title}
-                coverUrl={homeDetail.coverUrl}
-                tracks={homeDetail.tracks}
-                loading={homeDetail.loading}
-                activeId={snapshot.current?.id ?? null}
-                onBack={() => setHomeDetail(null)}
-                onPlay={handlePlay}
-                likedIds={likedIds}
-                canLike={loggedIn}
-                onToggleLike={(t) => void handleToggleLike(t)}
-              />
-            ) : (
-              <HomeView
-                feed={feed}
-                loading={loading}
-                query={query}
-                onQuery={setQuery}
-                activeId={snapshot.current?.id ?? null}
-                onPlay={handlePlay}
-                onOpenPlaylist={(p) => void openPlaylist(p)}
-                loggedIn={loggedIn}
-                likedIds={likedIds}
-                onToggleLike={(t) => void handleToggleLike(t)}
-                onLogin={() => setLoginOpen(true)}
-              />
-            )
+          {!homeDetail && nav === "home" ? (
+            <HomeView
+              feed={feed}
+              loading={loading}
+              query={query}
+              onQuery={setQuery}
+              activeId={snapshot.current?.id ?? null}
+              onPlay={handlePlay}
+              onOpenPlaylist={(p) => void openPlaylist(p)}
+              loggedIn={loggedIn}
+              likedIds={likedIds}
+              onToggleLike={(t) => void handleToggleLike(t)}
+              onLogin={() => setLoginOpen(true)}
+            />
           ) : null}
-          {nav === "fm" ? (
+          {!homeDetail && nav === "fm" ? (
             <FmView
               loggedIn={loggedIn}
               onLogin={() => setLoginOpen(true)}
@@ -773,7 +1023,19 @@ function App() {
               pulse={pulse}
             />
           ) : null}
-          {nav === "library" ? (
+          {!homeDetail && nav === "recent" ? (
+            <RecentView
+              songs={recentSongs}
+              playlists={recentPlaylists}
+              activeId={snapshot.current?.id ?? null}
+              likedIds={likedIds}
+              canLike={loggedIn}
+              onPlay={handlePlay}
+              onToggleLike={(t) => void handleToggleLike(t)}
+              onOpenPlaylist={(p) => void openPlaylist(p)}
+            />
+          ) : null}
+          {!homeDetail && nav === "library" ? (
             <LibraryView
               loggedIn={loggedIn}
               userId={profile?.userId ?? null}
@@ -783,9 +1045,10 @@ function App() {
               onGoDiscover={() => goNav("home")}
               likedIds={likedIds}
               onToggleLike={(t) => void handleToggleLike(t)}
+              onToast={setToast}
             />
           ) : null}
-          {nav === "cloud" ? (
+          {!homeDetail && nav === "cloud" ? (
             <CloudView
               loggedIn={loggedIn}
               onLogin={() => setLoginOpen(true)}
@@ -931,6 +1194,33 @@ function App() {
           stopPoll();
         }}
         onRefresh={() => void startQr()}
+      />
+      <CreatePlaylistModal
+        open={createPlOpen || !!renameTarget}
+        mode={renameTarget ? "rename" : "create"}
+        initialName={renameTarget?.name ?? ""}
+        busy={createPlBusy || renameBusy}
+        onClose={() => {
+          if (createPlBusy || renameBusy) return;
+          setCreatePlOpen(false);
+          setRenameTarget(null);
+        }}
+        onSubmit={(name) => {
+          if (renameTarget) void handleRenamePlaylist(name);
+          else void handleCreatePlaylist(name);
+        }}
+      />
+      <AddTracksModal
+        open={addTracksOpen}
+        busy={addTracksBusy}
+        userId={profile?.userId ?? null}
+        excludeIds={
+          homeDetail ? new Set(homeDetail.tracks.map((t) => t.id)) : undefined
+        }
+        onClose={() => {
+          if (!addTracksBusy) setAddTracksOpen(false);
+        }}
+        onConfirm={(tracks) => void handleAddTracks(tracks)}
       />
       <span className="sr-only">{qrUnikey}</span>
     </div>

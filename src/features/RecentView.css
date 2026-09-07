@@ -1,0 +1,65 @@
+.recent {
+  padding: var(--content-pad);
+  padding-bottom: 40px;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  width: 100%;
+  box-sizing: border-box;
+  animation: home-rise var(--dur-3) var(--ease-out) both;
+}
+
+.recent__hero {
+  margin-bottom: 24px;
+}
+
+.recent__eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.recent__hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  letter-spacing: -0.04em;
+}
+
+.recent__lead {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  max-width: 42ch;
+}
+
+.recent__tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.recent__tabs button {
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  min-height: 44px;
+}
+
+.recent__tabs button.is-active {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.recent__cover-empty {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, var(--surface-2), var(--surface-3));
+}

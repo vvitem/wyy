@@ -148,6 +148,7 @@ export function NowPlayingView({
   const scrollHideTimer = useRef<number | null>(null);
   const lyricScrollRef = useRef<HTMLDivElement | null>(null);
   const firstScroll = useRef(true);
+  const programmaticScrollRef = useRef(false);
   const trackIdRef = useRef<string | null>(null);
   const detachPulse = useRef<(() => void) | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -328,12 +329,31 @@ export function NowPlayingView({
 
   useEffect(() => {
     if (!open || activeIdx < 0 || userPinned || seeking) return;
-    const behavior = prefersReducedMotion() || firstScroll.current ? "auto" : "smooth";
+    const container = lyricScrollRef.current;
+    const el = activeRef.current;
+    if (!container || !el) return;
+
+    const behavior =
+      prefersReducedMotion() || firstScroll.current ? "auto" : "smooth";
     firstScroll.current = false;
-    activeRef.current?.scrollIntoView({ block: "center", behavior });
+
+    // Keep the active line locked to the vertical center of the lyric pane
+    const top =
+      el.getBoundingClientRect().top -
+      container.getBoundingClientRect().top +
+      container.scrollTop;
+    const target = top - container.clientHeight / 2 + el.clientHeight / 2;
+
+    programmaticScrollRef.current = true;
+    container.scrollTo({ top: Math.max(0, target), behavior });
+    const clearAfter = behavior === "smooth" ? 480 : 40;
+    window.setTimeout(() => {
+      programmaticScrollRef.current = false;
+    }, clearAfter);
   }, [activeIdx, open, userPinned, seeking]);
 
   const onLyricScroll = () => {
+    if (programmaticScrollRef.current) return;
     setUserPinned(true);
     if (pinTimer.current) window.clearTimeout(pinTimer.current);
     pinTimer.current = window.setTimeout(() => setUserPinned(false), 4000);
@@ -442,12 +462,12 @@ export function NowPlayingView({
             >
               <div className="nowplaying__vinyl-disc">
                 <div className="nowplaying__vinyl-ring" />
-                <CoverArt
-                  key={track.id}
-                  track={track}
-                  size={220}
-                  className="nowplaying__cover"
-                />
+                  <CoverArt
+                    key={track.id}
+                    track={track}
+                    size={480}
+                    className="nowplaying__cover"
+                  />
               </div>
             </div>
           </div>

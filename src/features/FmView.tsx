@@ -5,6 +5,7 @@ import type { PulseEngine } from "../lib/usePulseEngine";
 import { CoverArt } from "../components/CoverArt";
 import { EmptyState } from "../components/EmptyState";
 import {
+  IconComment,
   IconCompress,
   IconDislike,
   IconExpand,
@@ -12,15 +13,34 @@ import {
   IconHeartOutline,
   IconPause,
   IconPlay,
+  IconSliders,
 } from "../components/Icon";
 import { SyncedLyricLine } from "../components/SyncedLyricLine";
 import { fmGet, fmTrash } from "../lib/api";
 import { ambientCoverUrl } from "../lib/coverUrl";
+import {
+  AREA_LABELS,
+  DENSITY_LABELS,
+  SPEED_LABELS,
+  readDanmakuEnabled,
+  readDanmakuSettings,
+  writeDanmakuEnabled,
+  writeDanmakuSettings,
+  type DanmakuArea,
+  type DanmakuDensity,
+  type DanmakuSettings,
+  type DanmakuSpeed,
+} from "../lib/fmDanmakuPrefs";
 import { useWindowFullscreen } from "../lib/useWindowFullscreen";
+import { FmDanmaku } from "./FmDanmaku";
 import "./FmView.css";
 
 /** Prefetch when this many (or fewer) tracks remain after the current one. */
 const PREFETCH_REMAINING = 1;
+
+const SPEEDS: DanmakuSpeed[] = ["slow", "normal", "fast"];
+const DENSITIES: DanmakuDensity[] = ["sparse", "normal", "dense"];
+const AREAS: DanmakuArea[] = ["top", "bottom", "full"];
 
 interface Props {
   loggedIn: boolean;
@@ -73,6 +93,10 @@ export function FmView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { fullscreen, toggle: toggleFullscreen } = useWindowFullscreen();
+  const [danmakuOn, setDanmakuOn] = useState(readDanmakuEnabled);
+  const [danmakuSettings, setDanmakuSettings] = useState(readDanmakuSettings);
+  const [danmakuPanelOpen, setDanmakuPanelOpen] = useState(false);
+  const danmakuPanelRef = useRef<HTMLDivElement>(null);
   const prefetchingRef = useRef(false);
   const detachPulse = useRef<(() => void) | null>(null);
   const tracksRef = useRef(tracks);
@@ -90,6 +114,34 @@ export function FmView({
     () => () => {
       detachPulse.current?.();
       detachPulse.current = null;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!danmakuPanelOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (danmakuPanelRef.current?.contains(e.target as Node)) return;
+      setDanmakuPanelOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDanmakuPanelOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [danmakuPanelOpen]);
+
+  const patchDanmakuSettings = useCallback(
+    <K extends keyof DanmakuSettings>(key: K, value: DanmakuSettings[K]) => {
+      setDanmakuSettings((prev) => {
+        const next = { ...prev, [key]: value };
+        writeDanmakuSettings(next);
+        return next;
+      });
     },
     [],
   );
@@ -287,7 +339,42 @@ export function FmView({
       aria-label="私人漫游"
     >
       <div className="fm__ambient" aria-hidden />
-      <div className="fm__chrome">
+      <FmDanmaku
+        trackId={current?.id ?? null}
+        enabled={danmakuOn}
+        playing={isThisPlaying}
+        settings={danmakuSettings}
+      />
+      <div className="fm__chrome" ref={danmakuPanelRef}>
+        <button
+          type="button"
+          className={`fm__icon-btn${danmakuOn ? " is-active" : ""}`}
+          onClick={() => {
+            setDanmakuOn((on) => {
+              const next = !on;
+              writeDanmakuEnabled(next);
+              if (!next) setDanmakuPanelOpen(false);
+              return next;
+            });
+          }}
+          aria-label={danmakuOn ? "关闭弹幕评论" : "开启弹幕评论"}
+          aria-pressed={danmakuOn}
+          title={danmakuOn ? "关闭弹幕" : "开启弹幕"}
+        >
+          <IconComment size={16} />
+        </button>
+        {danmakuOn ? (
+          <button
+            type="button"
+            className={`fm__icon-btn${danmakuPanelOpen ? " is-active" : ""}`}
+            onClick={() => setDanmakuPanelOpen((o) => !o)}
+            aria-label="弹幕设置"
+            aria-expanded={danmakuPanelOpen}
+            title="弹幕设置"
+          >
+            <IconSliders size={16} />
+          </button>
+        ) : null}
         <button
           type="button"
           className="fm__icon-btn"
@@ -297,6 +384,67 @@ export function FmView({
         >
           {fullscreen ? <IconCompress size={16} /> : <IconExpand size={16} />}
         </button>
+
+        {danmakuOn && danmakuPanelOpen ? (
+          <div
+            className="fm-danmaku-panel"
+            role="dialog"
+            aria-label="弹幕设置"
+          >
+            <p className="fm-danmaku-panel__title">弹幕</p>
+
+            <div className="fm-danmaku-panel__row">
+              <span className="fm-danmaku-panel__label">速度</span>
+              <div className="fm-danmaku-panel__seg" role="group" aria-label="速度">
+                {SPEEDS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={danmakuSettings.speed === id ? "is-active" : ""}
+                    aria-pressed={danmakuSettings.speed === id}
+                    onClick={() => patchDanmakuSettings("speed", id)}
+                  >
+                    {SPEED_LABELS[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="fm-danmaku-panel__row">
+              <span className="fm-danmaku-panel__label">密度</span>
+              <div className="fm-danmaku-panel__seg" role="group" aria-label="密度">
+                {DENSITIES.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={danmakuSettings.density === id ? "is-active" : ""}
+                    aria-pressed={danmakuSettings.density === id}
+                    onClick={() => patchDanmakuSettings("density", id)}
+                  >
+                    {DENSITY_LABELS[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="fm-danmaku-panel__row">
+              <span className="fm-danmaku-panel__label">区域</span>
+              <div className="fm-danmaku-panel__seg" role="group" aria-label="区域">
+                {AREAS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={danmakuSettings.area === id ? "is-active" : ""}
+                    aria-pressed={danmakuSettings.area === id}
+                    onClick={() => patchDanmakuSettings("area", id)}
+                  >
+                    {AREA_LABELS[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
       <div className="fm__body">
         <div className="fm__stage">

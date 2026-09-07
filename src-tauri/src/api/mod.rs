@@ -612,7 +612,21 @@ impl NeteaseClient {
                 .get("trackCount")
                 .and_then(|c| c.as_u64())
                 .unwrap_or(0) as u32,
+            creator_id: pl
+                .pointer("/creator/userId")
+                .and_then(|v| v.as_i64())
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+            special_type: pl
+                .get("specialType")
+                .and_then(|c| c.as_u64())
+                .unwrap_or(0) as u32,
         };
+        let subscribed = pl
+            .get("subscribed")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let creator_id = playlist.creator_id.clone();
         let mut tracks = parse_playlist_tracks(&json);
         if tracks.is_empty() {
             // Some responses only have trackIds — fetch song detail
@@ -631,7 +645,12 @@ impl NeteaseClient {
                 }
             }
         }
-        Ok(crate::models::PlaylistDetail { playlist, tracks })
+        Ok(crate::models::PlaylistDetail {
+            playlist,
+            tracks,
+            subscribed,
+            creator_id,
+        })
     }
 
     pub async fn songs_detail(&mut self, ids: &[i64]) -> Result<Vec<Track>, ApiError> {
@@ -719,11 +738,187 @@ impl NeteaseClient {
                                 .get("trackCount")
                                 .and_then(|c| c.as_u64())
                                 .unwrap_or(0) as u32,
+                            creator_id: p
+                                .pointer("/creator/userId")
+                                .and_then(|v| v.as_i64())
+                                .map(|n| n.to_string())
+                                .unwrap_or_default(),
+                            special_type: p
+                                .get("specialType")
+                                .and_then(|c| c.as_u64())
+                                .unwrap_or(0) as u32,
                         })
                     })
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    /// Subscribe / unsubscribe a playlist.
+    /// Official weapi uses separate paths — not a `t` body flag.
+    pub async fn playlist_subscribe(
+        &mut self,
+        playlist_id: &str,
+        subscribe: bool,
+    ) -> Result<(), ApiError> {
+        let id: i64 = playlist_id
+            .parse()
+            .map_err(|_| ApiError::Parse("bad playlist id".into()))?;
+        let path = if subscribe {
+            "/weapi/playlist/subscribe"
+        } else {
+            "/weapi/playlist/unsubscribe"
+        };
+        let json = self.weapi_post(path, json!({ "id": id })).await?;
+        let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        if code != 200 {
+            let msg = json
+                .get("message")
+                .or_else(|| json.get("msg"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("收藏操作失败");
+            return Err(ApiError::Api(code, format!("{msg} ({code})")));
+        }
+        Ok(())
+    }
+
+    /// Add or remove tracks on a playlist (`/weapi/playlist/manipulate/tracks`).
+    /// NeteaseCloudMusicApi shape: `op`, `pid`, `trackIds` (JSON string), `imme`.
+    pub async fn playlist_tracks_manipulate(
+        &mut self,
+        op: &str,
+        playlist_id: &str,
+        track_ids: &[String],
+    ) -> Result<(), ApiError> {
+        let op = op.trim();
+        if op != "add" && op != "del" {
+            return Err(ApiError::Parse("op must be add or del".into()));
+        }
+        if track_ids.is_empty() {
+            return Err(ApiError::Parse("empty track ids".into()));
+        }
+        let pid: i64 = playlist_id
+            .parse()
+            .map_err(|_| ApiError::Parse("bad playlist id".into()))?;
+        let ids: Vec<i64> = track_ids
+            .iter()
+            .filter_map(|id| id.parse::<i64>().ok())
+            .collect();
+        if ids.is_empty() {
+            return Err(ApiError::Parse("bad track ids".into()));
+        }
+        let track_ids_json = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into());
+        let mut json = self
+            .weapi_post(
+                "/weapi/playlist/manipulate/tracks",
+                json!({
+                    "op": op,
+                    "pid": pid,
+                    "trackIds": track_ids_json,
+                    "imme": "true"
+                }),
+            )
+            .await?;
+        let mut code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        // Code 512: NetEase sometimes wants duplicated trackIds for cloud tracks.
+        if code == 512 {
+            let mut doubled = ids.clone();
+            doubled.extend_from_slice(&ids);
+            json = self
+                .weapi_post(
+                    "/weapi/playlist/manipulate/tracks",
+                    json!({
+                        "op": op,
+                        "pid": pid,
+                        "trackIds": serde_json::to_string(&doubled).unwrap_or_else(|_| "[]".into()),
+                        "imme": "true"
+                    }),
+                )
+                .await?;
+            code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        }
+        // 502 = already in playlist — treat add as success
+        if code == 200 || (op == "add" && code == 502) {
+            return Ok(());
+        }
+        let msg = json
+            .get("message")
+            .or_else(|| json.get("msg"))
+            .and_then(|m| m.as_str())
+            .unwrap_or("歌单歌曲操作失败");
+        Err(ApiError::Api(code, format!("{msg} ({code})")))
+    }
+
+    /// Create a new playlist. Returns the created card when possible.
+    pub async fn playlist_create(&mut self, name: &str) -> Result<PlaylistCard, ApiError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(ApiError::Parse("empty playlist name".into()));
+        }
+        let json = self
+            .weapi_post(
+                "/weapi/playlist/create",
+                json!({ "name": name, "privacy": 0, "type": "NORMAL" }),
+            )
+            .await?;
+        let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        if code != 200 {
+            let msg = json
+                .get("message")
+                .or_else(|| json.get("msg"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("创建歌单失败");
+            return Err(ApiError::Api(code, format!("{msg} ({code})")));
+        }
+        if let Some(card) = json.get("playlist").and_then(parse_playlist_card) {
+            return Ok(card);
+        }
+        // Fallback: id-only response
+        let id = json
+            .get("id")
+            .and_then(|v| v.as_i64())
+            .or_else(|| json.pointer("/playlist/id").and_then(|v| v.as_i64()))
+            .map(|n| n.to_string())
+            .unwrap_or_default();
+        Ok(PlaylistCard {
+            id,
+            name: name.to_string(),
+            cover_url: String::new(),
+            track_count: 0,
+            creator_id: String::new(),
+            special_type: 0,
+        })
+    }
+
+    /// Rename a playlist (`/weapi/playlist/update/name`).
+    pub async fn playlist_update_name(
+        &mut self,
+        playlist_id: &str,
+        name: &str,
+    ) -> Result<(), ApiError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(ApiError::Parse("empty playlist name".into()));
+        }
+        let id: i64 = playlist_id
+            .parse()
+            .map_err(|_| ApiError::Parse("bad playlist id".into()))?;
+        let json = self
+            .weapi_post(
+                "/weapi/playlist/update/name",
+                json!({ "id": id, "name": name }),
+            )
+            .await?;
+        let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        if code != 200 {
+            let msg = json
+                .get("message")
+                .or_else(|| json.get("msg"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("重命名失败");
+            return Err(ApiError::Api(code, format!("{msg} ({code})")));
+        }
+        Ok(())
     }
 
     /// Liked song ids for the given user (`/likelist`).
@@ -1152,6 +1347,20 @@ fn parse_playlist_card(p: &Value) -> Option<PlaylistCard> {
             .to_string(),
         track_count: p
             .get("trackCount")
+            .and_then(|c| c.as_u64())
+            .unwrap_or(0) as u32,
+        creator_id: p
+            .pointer("/creator/userId")
+            .and_then(|v| v.as_i64())
+            .map(|n| n.to_string())
+            .or_else(|| {
+                p.get("userId")
+                    .and_then(|v| v.as_i64())
+                    .map(|n| n.to_string())
+            })
+            .unwrap_or_default(),
+        special_type: p
+            .get("specialType")
             .and_then(|c| c.as_u64())
             .unwrap_or(0) as u32,
     })

@@ -29,6 +29,12 @@ pub struct PlaylistCard {
     pub name: String,
     pub cover_url: String,
     pub track_count: u32,
+    /// Creator user id (empty when unknown).
+    #[serde(default)]
+    pub creator_id: String,
+    /// NetEase specialType: 5 = liked songs.
+    #[serde(default)]
+    pub special_type: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,6 +57,10 @@ fn default_source() -> String {
 pub struct PlaylistDetail {
     pub playlist: PlaylistCard,
     pub tracks: Vec<Track>,
+    #[serde(default)]
+    pub subscribed: bool,
+    #[serde(default)]
+    pub creator_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

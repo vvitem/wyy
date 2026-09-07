@@ -56,6 +56,111 @@ pub async fn get_user_playlists(
     client.user_playlists(&uid).await.map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubscribeResult {
+    pub playlist_id: String,
+    pub subscribed: bool,
+}
+
+#[tauri::command]
+pub async fn set_playlist_subscribe(
+    state: State<'_, Arc<AppState>>,
+    playlist_id: String,
+    subscribe: bool,
+) -> Result<SubscribeResult, String> {
+    let mut client = state.client.lock().await;
+    client
+        .playlist_subscribe(&playlist_id, subscribe)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(SubscribeResult {
+        playlist_id,
+        subscribed: subscribe,
+    })
+}
+
+#[tauri::command]
+pub async fn create_playlist(
+    state: State<'_, Arc<AppState>>,
+    name: String,
+) -> Result<PlaylistCard, String> {
+    let mut client = state.client.lock().await;
+    client
+        .playlist_create(&name)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenamePlaylistResult {
+    pub playlist_id: String,
+    pub name: String,
+}
+
+#[tauri::command]
+pub async fn rename_playlist(
+    state: State<'_, Arc<AppState>>,
+    playlist_id: String,
+    name: String,
+) -> Result<RenamePlaylistResult, String> {
+    let mut client = state.client.lock().await;
+    client
+        .playlist_update_name(&playlist_id, &name)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(RenamePlaylistResult {
+        playlist_id,
+        name: name.trim().to_string(),
+    })
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManipulateTracksResult {
+    pub playlist_id: String,
+    pub op: String,
+    pub track_ids: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn playlist_tracks_manipulate(
+    state: State<'_, Arc<AppState>>,
+    op: String,
+    playlist_id: String,
+    track_ids: Vec<String>,
+) -> Result<ManipulateTracksResult, String> {
+    let mut client = state.client.lock().await;
+    client
+        .playlist_tracks_manipulate(&op, &playlist_id, &track_ids)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(ManipulateTracksResult {
+        playlist_id,
+        op,
+        track_ids,
+    })
+}
+
+#[tauri::command]
+pub async fn get_songs_detail(
+    state: State<'_, Arc<AppState>>,
+    ids: Vec<String>,
+) -> Result<Vec<Track>, String> {
+    let parsed: Vec<i64> = ids.iter().filter_map(|id| id.parse().ok()).collect();
+    if parsed.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut client = state.client.lock().await;
+    let mut out = Vec::with_capacity(parsed.len());
+    for chunk in parsed.chunks(200) {
+        let part = client.songs_detail(chunk).await.map_err(|e| e.to_string())?;
+        out.extend(part);
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 pub async fn get_cloud_songs(
     state: State<'_, Arc<AppState>>,
