@@ -110,6 +110,21 @@ export async function playerQueue(): Promise<Track[]> {
   }
 }
 
+/** Update queue without restarting the current track. */
+export async function playerSetQueue(
+  queue: Track[],
+): Promise<PlayerSnapshot | null> {
+  try {
+    return await call<PlayerSnapshot>("player_set_queue", { queue });
+  } catch {
+    return null;
+  }
+}
+
+export async function resolvePlayUrl(track: Track): Promise<PlayUrl> {
+  return call<PlayUrl>("resolve_play_url", { track });
+}
+
 export async function authStatus(): Promise<AuthStatus> {
   try {
     return await call<AuthStatus>("auth_status");

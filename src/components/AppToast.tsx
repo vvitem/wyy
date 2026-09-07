@@ -4,7 +4,7 @@ interface Props {
   message: string | null;
 }
 
-/** App-level toast — fixed above the player dock, not inside the bar. */
+/** App-level toast — top of main pane, centered in the right content area. */
 export function AppToast({ message }: Props) {
   if (!message) return null;
   return (

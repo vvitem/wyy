@@ -152,6 +152,16 @@ pub async fn player_queue(state: State<'_, Arc<AppState>>) -> Result<Vec<Track>,
 }
 
 #[tauri::command]
+pub async fn player_set_queue(
+    state: State<'_, Arc<AppState>>,
+    queue: Vec<Track>,
+) -> Result<PlayerSnapshot, String> {
+    let mut player = state.player.lock().await;
+    player.set_queue_keep_current(queue);
+    Ok(player.snapshot())
+}
+
+#[tauri::command]
 pub async fn get_song_lyric(
     state: State<'_, Arc<AppState>>,
     track_id: String,

@@ -1,6 +1,23 @@
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { PlayerSnapshot, RepeatMode, Track } from "../lib/types";
 import { CoverArt } from "./CoverArt";
+import {
+  IconComment,
+  IconHeart,
+  IconHeartOutline,
+  IconLyric,
+  IconPause,
+  IconPlay,
+  IconPrev,
+  IconQueue,
+  IconRepeat,
+  IconRepeatOne,
+  IconShuffle,
+  IconSkip,
+  IconVolume,
+  IconVolumeMute,
+} from "./Icon";
 import "./PlayerBar.css";
 
 interface Props {
@@ -47,12 +64,6 @@ function guessAccent(id: string) {
   return hues[n % hues.length];
 }
 
-function volLabel(volume: number, muted: boolean) {
-  if (muted || volume === 0) return "静";
-  if (volume < 0.5) return "弱";
-  return "音";
-}
-
 export function PlayerBar({
   snapshot,
   positionMs,
@@ -77,11 +88,59 @@ export function PlayerBar({
   onExpand,
 }: Props) {
   const track: Track | null = snapshot.current;
+  const [volOpen, setVolOpen] = useState(false);
+  const [volDragging, setVolDragging] = useState(false);
+  const volWrapRef = useRef<HTMLDivElement>(null);
+  const volTrackRef = useRef<HTMLDivElement>(null);
   const bleed = track
     ? `color-mix(in srgb, ${guessAccent(track.id)} 40%, transparent)`
     : undefined;
   const progress = durationMs > 0 ? Math.min(1, positionMs / durationMs) : 0;
   const volPct = muted ? 0 : Math.round(volume * 100);
+
+  useEffect(() => {
+    if (!volOpen) return;
+    const onDoc = (e: Event) => {
+      if (volDragging) return;
+      const t = e.target as Node | null;
+      if (volWrapRef.current && t && !volWrapRef.current.contains(t)) {
+        setVolOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVolOpen(false);
+    };
+    document.addEventListener("pointerdown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [volOpen, volDragging]);
+
+  const setVolumeFromClientY = (clientY: number) => {
+    const track = volTrackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const ratio = 1 - (clientY - rect.top) / rect.height;
+    onVolume(Math.min(1, Math.max(0, ratio)));
+  };
+
+  useEffect(() => {
+    if (!volDragging) return;
+    const onMove = (e: PointerEvent) => setVolumeFromClientY(e.clientY);
+    const onUp = () => setVolDragging(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [volDragging, onVolume]);
 
   const onLikeClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -90,10 +149,33 @@ export function PlayerBar({
 
   return (
     <footer
-      className="player artwork-bleed"
+      className={`player artwork-bleed ${volOpen ? "is-vol-open" : ""}`}
       style={bleed ? ({ ["--bleed"]: bleed } as CSSProperties) : undefined}
       aria-label="正在播放"
     >
+      <div
+        className={`player__edge-seek ${track ? "" : "is-empty"}`}
+        style={{ ["--seek"]: `${progress * 100}%` } as CSSProperties}
+      >
+        <input
+          type="range"
+          className="player__scrub"
+          min={0}
+          max={Math.max(durationMs, 1)}
+          value={Math.min(positionMs, durationMs || 0)}
+          disabled={!track}
+          aria-label="播放进度"
+          onPointerDown={() => onSeekingChange(true)}
+          onPointerUp={() => onSeekingChange(false)}
+          onPointerCancel={() => onSeekingChange(false)}
+          onChange={(e) => onSeek(Number(e.target.value))}
+        />
+        <div className="player__edge-times" aria-hidden={!track}>
+          <span>{formatTime(positionMs)}</span>
+          <span>{formatTime(durationMs || track?.durationMs || 0)}</span>
+        </div>
+      </div>
+
       <div className="player__inner">
         <div className="player__now-group">
           <button
@@ -103,7 +185,7 @@ export function PlayerBar({
             disabled={!track}
             aria-label={track ? "打开播放页" : undefined}
           >
-            <CoverArt track={track} size={56} className="player__cover" />
+            <CoverArt track={track} size={52} className="player__cover" key={track?.id ?? "empty"} />
             <div className="player__meta">
               {track ? (
                 <>
@@ -118,17 +200,6 @@ export function PlayerBar({
               ) : null}
             </div>
           </button>
-          {track && canLike ? (
-            <button
-              type="button"
-              className={`player__like ${liked ? "is-liked" : ""}`}
-              aria-label={liked ? "取消喜欢" : "喜欢"}
-              aria-pressed={liked}
-              onClick={onLikeClick}
-            >
-              {liked ? "♥" : "♡"}
-            </button>
-          ) : null}
         </div>
 
         <div className="player__transport">
@@ -140,10 +211,10 @@ export function PlayerBar({
               aria-pressed={snapshot.shuffle}
               onClick={onShuffle}
             >
-              ⇄
+              <IconShuffle size={16} />
             </button>
             <button type="button" className="icon-btn" aria-label="上一首" onClick={onPrevious}>
-              ⏮
+              <IconPrev size={18} />
             </button>
             <button
               type="button"
@@ -151,10 +222,14 @@ export function PlayerBar({
               aria-label={snapshot.playing ? "暂停" : "播放"}
               onClick={onToggle}
             >
-              {snapshot.playing ? "❚❚" : "▶"}
+              {snapshot.playing ? (
+                <IconPause size={18} />
+              ) : (
+                <IconPlay size={18} className="icon-btn__play" />
+              )}
             </button>
             <button type="button" className="icon-btn" aria-label="下一首" onClick={onNext}>
-              ⏭
+              <IconSkip size={18} />
             </button>
             <button
               type="button"
@@ -162,82 +237,135 @@ export function PlayerBar({
               aria-label={`循环：${repeatLabel(snapshot.repeat)}`}
               onClick={onRepeat}
             >
-              {snapshot.repeat === "one" ? "①" : "↻"}
+              {snapshot.repeat === "one" ? (
+                <IconRepeatOne size={16} />
+              ) : (
+                <IconRepeat size={16} />
+              )}
             </button>
-          </div>
-          <div className="player__scrub-row">
-            <span className="player__time">{formatTime(positionMs)}</span>
-            <input
-              type="range"
-              className="player__scrub"
-              min={0}
-              max={Math.max(durationMs, 1)}
-              value={Math.min(positionMs, durationMs || 0)}
-              disabled={!track}
-              aria-label="播放进度"
-              onPointerDown={() => onSeekingChange(true)}
-              onPointerUp={() => onSeekingChange(false)}
-              onPointerCancel={() => onSeekingChange(false)}
-              onChange={(e) => onSeek(Number(e.target.value))}
-              style={{ ["--seek"]: `${progress * 100}%` } as CSSProperties}
-            />
-            <span className="player__time">{formatTime(durationMs || track?.durationMs || 0)}</span>
           </div>
         </div>
 
         <div className="player__end">
+          {track && canLike ? (
+            <button
+              type="button"
+              className={`icon-btn player__tool ${liked ? "is-liked" : ""}`}
+              aria-label={liked ? "取消喜欢" : "喜欢"}
+              aria-pressed={liked}
+              onClick={onLikeClick}
+            >
+              {liked ? <IconHeart size={15} /> : <IconHeartOutline size={15} />}
+            </button>
+          ) : null}
+
           <div
-            className={`player__volume ${muted || volume === 0 ? "is-muted" : ""}`}
+            className={`player__volume ${muted || volume === 0 ? "is-muted" : ""} ${volOpen ? "is-open" : ""}`}
+            ref={volWrapRef}
           >
             <button
               type="button"
-              className={`player__mute ${muted || volume === 0 ? "is-muted" : ""}`}
-              aria-label={muted || volume === 0 ? "取消静音" : "静音"}
-              aria-pressed={muted || volume === 0}
-              onClick={onToggleMute}
+              className={`icon-btn player__tool ${muted || volume === 0 ? "is-muted" : ""}`}
+              aria-label={volOpen ? "关闭音量" : "音量"}
+              aria-expanded={volOpen}
+              aria-haspopup="true"
+              onClick={() => setVolOpen((v) => !v)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                onToggleMute();
+              }}
+              title="点击调节 · 右键静音"
             >
-              {volLabel(volume, muted)}
+              {muted || volume === 0 ? <IconVolumeMute size={15} /> : <IconVolume size={15} />}
             </button>
-            <input
-              type="range"
-              className={`player__vol ${muted || volume === 0 ? "is-muted" : ""}`}
-              min={0}
-              max={100}
-              step={1}
-              value={volPct}
-              aria-label="音量"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={volPct}
-              aria-valuetext={`${volPct}%`}
-              onChange={(e) => onVolume(Number(e.target.value) / 100)}
-              style={{ ["--vol"]: `${volPct}%` } as CSSProperties}
-            />
+            {volOpen ? (
+              <div
+                className="player__vol-pop"
+                role="dialog"
+                aria-label="音量"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span className="player__vol-pct">{volPct}</span>
+                <div
+                  ref={volTrackRef}
+                  className="player__vol"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="音量"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={volPct}
+                  aria-valuetext={`${volPct}%`}
+                  aria-orientation="vertical"
+                  style={{ ["--vol"]: `${volPct}%` } as CSSProperties}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    setVolDragging(true);
+                    setVolumeFromClientY(e.clientY);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+                      e.preventDefault();
+                      onVolume(Math.min(1, volume + 0.05));
+                    } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+                      e.preventDefault();
+                      onVolume(Math.max(0, volume - 0.05));
+                    } else if (e.key === "Home") {
+                      e.preventDefault();
+                      onVolume(1);
+                    } else if (e.key === "End") {
+                      e.preventDefault();
+                      onVolume(0);
+                    }
+                  }}
+                >
+                  <span className="player__vol-fill" aria-hidden />
+                  <span className="player__vol-thumb" aria-hidden />
+                </div>
+                <button
+                  type="button"
+                  className="player__vol-mute"
+                  onClick={onToggleMute}
+                  aria-label={muted || volume === 0 ? "取消静音" : "静音"}
+                >
+                  {muted || volume === 0 ? <IconVolumeMute size={14} /> : <IconVolume size={14} />}
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {track ? (
             <button
               type="button"
-              className={`lyric-btn ${nowPlayingOpen ? "is-on" : ""}`}
+              className={`icon-btn player__tool ${nowPlayingOpen ? "is-on" : ""}`}
               onClick={onExpand}
-              aria-label="打开歌词"
+              aria-label="歌词"
+              title="歌词"
             >
-              歌词
+              <IconLyric size={15} />
             </button>
           ) : null}
           {track ? (
             <button
               type="button"
-              className="lyric-btn"
+              className="icon-btn player__tool"
               onClick={onOpenComments}
-              aria-label="查看评论"
+              aria-label="评论"
+              title="评论"
             >
-              评论
+              <IconComment size={15} />
             </button>
           ) : null}
-          <button type="button" className="queue-btn" onClick={onOpenQueue}>
-            播放队列
-            <span className="queue-btn__count">{snapshot.queueLen}</span>
+          <button
+            type="button"
+            className="icon-btn player__tool player__queue"
+            onClick={onOpenQueue}
+            aria-label={`播放队列，${snapshot.queueLen} 首`}
+            title="播放队列"
+          >
+            <IconQueue size={15} />
+            <span className="player__queue-count">{snapshot.queueLen}</span>
           </button>
         </div>
       </div>

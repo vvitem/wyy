@@ -38,7 +38,7 @@
   --shadow-drawer: -16px 0 48px rgba(0, 0, 0, 0.55);
 
   --sidebar-w: 220px;
-  --player-h: 88px;
+  --player-h: 78px;
   --titlebar-h: 38px;
   --titlebar-pad-x: 12px;
   --titlebar-ctl-mac: 72px;
@@ -48,6 +48,11 @@
   --dock-pad-x: 16px;
   --content-pad: 28px;
   --content-max: 1120px;
+
+  --seek-edge: 2px;
+  --seek-edge-hot: 5px;
+  --seek-edge-hit: 14px;
+  --vol-pop-h: 120px;
 
   --dur-1: 120ms;
   --dur-2: 220ms;
@@ -73,7 +78,7 @@
   --motion-np-stagger: 60ms;
   --motion-track-cross: var(--dur-2);
   --motion-lyric-active: var(--dur-2);
-  --motion-vinyl-period: 18s;
+  --motion-vinyl-period: 10s;
   --ease-vinyl: linear;
 
   color-scheme: dark;

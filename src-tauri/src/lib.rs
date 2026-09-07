@@ -54,6 +54,7 @@ pub fn run() {
             commands::player_cycle_repeat,
             commands::player_jump_queue,
             commands::player_queue,
+            commands::player_set_queue,
             commands::get_song_lyric,
             commands::get_liked_ids,
             commands::set_song_like,

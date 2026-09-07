@@ -71,6 +71,23 @@ impl PlayerState {
         self.via = None;
     }
 
+    /// Replace the queue while keeping the currently playing track (by id).
+    /// Used to append FM batches without restarting playback.
+    pub fn set_queue_keep_current(&mut self, queue: Vec<Track>) {
+        if queue.is_empty() {
+            return;
+        }
+        let current_id = self.queue.get(self.index).map(|t| t.id.clone());
+        self.queue = queue;
+        if let Some(id) = current_id {
+            if let Some(i) = self.queue.iter().position(|t| t.id == id) {
+                self.index = i;
+                return;
+            }
+        }
+        self.index = self.index.min(self.queue.len().saturating_sub(1));
+    }
+
     pub fn previous(&mut self) {
         if self.queue.is_empty() {
             return;

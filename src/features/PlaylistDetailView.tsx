@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Track } from "../lib/types";
 import { TrackRow } from "../components/TrackRow";
 import "./PlaylistDetailView.css";
@@ -29,6 +30,8 @@ export function PlaylistDetailView({
   canLike,
   onToggleLike,
 }: Props) {
+  const showSkeleton = !!loading && tracks.length === 0;
+
   return (
     <div className="plist">
       <button type="button" className="plist__back" onClick={onBack}>
@@ -44,27 +47,47 @@ export function PlaylistDetailView({
           <p className="plist__eyebrow">Playlist</p>
           <h1>{title}</h1>
           <p className="plist__sub">
-            {loading ? "加载中…" : subtitle || `${tracks.length} 首`}
+            {loading && tracks.length === 0
+              ? "加载中…"
+              : subtitle || `${tracks.length} 首`}
           </p>
         </div>
       </header>
-      <div className="track-list" role="list">
-        {tracks.map((track, i) => (
-          <TrackRow
-            key={`${track.id}-${i}`}
-            track={track}
-            index={i}
-            active={track.id === activeId}
-            liked={likedIds?.has(track.id)}
-            canLike={canLike}
-            onPlay={(t) => onPlay(t, tracks)}
-            onToggleLike={onToggleLike}
-          />
-        ))}
-        {!loading && tracks.length === 0 ? (
-          <p className="plist__empty">歌单为空</p>
-        ) : null}
-      </div>
+
+      {showSkeleton ? (
+        <div className="plist__skeleton" aria-busy="true" aria-label="歌单加载中">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div
+              key={i}
+              className="plist__skel-row"
+              style={{ ["--i"]: i } as CSSProperties}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="track-list plist__list" role="list">
+          {tracks.map((track, i) => (
+            <div
+              key={`${track.id}-${i}`}
+              className="plist__row-wrap"
+              style={{ ["--i"]: Math.min(i, 16) } as CSSProperties}
+            >
+              <TrackRow
+                track={track}
+                index={i}
+                active={track.id === activeId}
+                liked={likedIds?.has(track.id)}
+                canLike={canLike}
+                onPlay={(t) => onPlay(t, tracks)}
+                onToggleLike={onToggleLike}
+              />
+            </div>
+          ))}
+          {!loading && tracks.length === 0 ? (
+            <p className="plist__empty">歌单为空</p>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

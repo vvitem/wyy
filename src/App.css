@@ -1,12 +1,46 @@
 .shell {
+  position: relative;
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   grid-template-rows: var(--titlebar-h) minmax(0, 1fr) var(--player-h);
   height: 100%;
   background:
-    radial-gradient(ellipse 80% 50% at 10% -10%, rgba(236, 65, 65, 0.12), transparent 55%),
-    radial-gradient(ellipse 50% 35% at 100% 0%, rgba(236, 65, 65, 0.06), transparent 50%),
+    radial-gradient(ellipse 80% 50% at 10% -10%, rgba(236, 65, 65, 0.1), transparent 55%),
+    radial-gradient(ellipse 50% 35% at 100% 0%, rgba(236, 65, 65, 0.05), transparent 50%),
     var(--bg);
+  isolation: isolate;
+}
+
+.shell__ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--shell-cover, none) center / cover no-repeat;
+  filter: blur(36px) saturate(1.1);
+  opacity: 0.18;
+  transform: translateZ(0) scale(1.15);
+  contain: strict;
+}
+
+.shell__ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg) 72%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 88%, transparent) 55%,
+    var(--bg) 100%
+  );
+}
+
+.shell > .titlebar,
+.shell > .sidebar,
+.shell > .shell__main,
+.shell > .account-dock {
+  position: relative;
+  z-index: 1;
 }
 
 .shell > .titlebar {
@@ -21,16 +55,24 @@
 
 .shell__main {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 2 / 4;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  z-index: 1;
 }
 
 .shell__content {
   flex: 1;
   min-height: 0;
+  /* Overlay scroll — no layout width so FM play stays on the same axis as the bar */
+  scrollbar-width: none;
+}
+
+.shell__content::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .shell > .account-dock {
@@ -38,9 +80,9 @@
   grid-row: 3;
 }
 
-.shell > .player {
-  grid-column: 2;
-  grid-row: 3;
+.shell__main > .player {
+  flex-shrink: 0;
+  z-index: 20;
 }
 
 .placeholder {
@@ -58,4 +100,11 @@
   margin: 12px 0 0;
   color: var(--muted);
   max-width: 40ch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell__ambient {
+    transition: none;
+    opacity: 0.14;
+  }
 }

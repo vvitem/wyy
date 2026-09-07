@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import {
   authLogout,
   authQrPoll,
@@ -13,8 +14,10 @@ import {
   playerNext,
   playerPrevious,
   playerQueue,
+  playerSetQueue,
   playerSetShuffle,
   playerToggle,
+  resolvePlayUrl,
   setSongLike,
 } from "./lib/api";
 import type {
@@ -37,7 +40,7 @@ import { FmView } from "./features/FmView";
 import { LibraryView } from "./features/LibraryView";
 import { CloudView } from "./features/CloudView";
 import { NowPlayingView } from "./features/NowPlayingView";
-import { useAudioPulse } from "./lib/useAudioPulse";
+import { usePulseEngine } from "./lib/usePulseEngine";
 import "./App.css";
 
 const emptySnapshot: PlayerSnapshot = {
@@ -103,6 +106,8 @@ function App() {
   const likeBusyRef = useRef(false);
   /** Bumps on every play request — stale async URL resolves must not apply. */
   const playGenRef = useRef(0);
+  /** Prefetched play URLs keyed by track id (next-in-queue warm cache). */
+  const urlCacheRef = useRef<Map<string, string>>(new Map());
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
@@ -276,11 +281,7 @@ function App() {
     };
   }, []);
 
-  const audioPulse = useAudioPulse(
-    audio,
-    snapshot.playing,
-    nowPlayingOpen && !!snapshot.current,
-  );
+  const pulse = usePulseEngine(!!snapshot.current && snapshot.playing);
 
   useEffect(() => {
     if (!audio) return;
@@ -336,11 +337,63 @@ function App() {
     }
   }, [audio, snapshot.playing]);
 
+  const refreshQueue = useCallback(async () => {
+    const q = await playerQueue();
+    if (q.length) {
+      setQueue(q);
+      queueRef.current = q;
+    }
+  }, []);
+
+  const prefetchNextUrl = useCallback((list: Track[], currentId: string | null) => {
+    if (!list.length) return;
+    const i = currentId ? list.findIndex((t) => t.id === currentId) : -1;
+    const next = i >= 0 ? list[i + 1] : list[0];
+    if (!next || urlCacheRef.current.has(next.id)) return;
+    void resolvePlayUrl(next)
+      .then((url) => {
+        if (url.url) urlCacheRef.current.set(next.id, url.url);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const handleExtendQueue = useCallback(
+    async (list: Track[]) => {
+      if (!list.length) return;
+      setQueue(list);
+      queueRef.current = list;
+      const snap = await playerSetQueue(list);
+      // Only bump queueLen — never clobber current/playing from a concurrent auto-next.
+      if (snap) {
+        setSnapshot((s) => ({
+          ...s,
+          queueLen: snap.queueLen,
+          current:
+            s.current?.id && snap.current?.id === s.current.id
+              ? snap.current
+              : s.current,
+        }));
+      }
+      prefetchNextUrl(list, snapshot.current?.id ?? null);
+    },
+    [prefetchNextUrl, snapshot.current?.id],
+  );
+
   useEffect(() => {
     if (!audio) return;
+    let raf = 0;
+    let lastShown = -1;
     const onTime = () => {
       if (seekingRef.current) return;
-      setPositionMs(Math.floor(audio.currentTime * 1000));
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const ms = Math.floor(audio.currentTime * 1000);
+        // Skip tiny deltas — cuts App re-renders while scrub UI stays smooth enough
+        if (Math.abs(ms - lastShown) < 120) return;
+        lastShown = ms;
+        setPositionMs(ms);
+      });
     };
     const onMeta = () => {
       const d = Math.floor(audio.duration * 1000);
@@ -353,12 +406,27 @@ function App() {
         if (gen !== playGenRef.current) return;
         const list = queueRef.current;
         if (next?.current) {
+          setPositionMs(0);
+          setDurationMs(next.current.durationMs || 0);
           setSnapshot(next);
           try {
-            const { url } = await playTrack(next.current, list);
-            if (gen !== playGenRef.current) return;
-            setAudioUrl(url.url);
-            loadAudioUrl(url.url, true);
+            const cached = urlCacheRef.current.get(next.current.id);
+            if (cached) {
+              urlCacheRef.current.delete(next.current.id);
+              setAudioUrl(cached);
+              loadAudioUrl(cached, true);
+            } else {
+              const { snapshot: played, url } = await playTrack(
+                next.current,
+                list,
+              );
+              if (gen !== playGenRef.current) return;
+              setSnapshot(played);
+              setAudioUrl(url.url);
+              loadAudioUrl(url.url, true);
+              setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
+            }
+            prefetchNextUrl(list, next.current.id);
           } catch (e) {
             if (gen !== playGenRef.current) return;
             setToast(e instanceof Error ? e.message : "下一首失败");
@@ -374,12 +442,13 @@ function App() {
     audio.addEventListener("durationchange", onMeta);
     audio.addEventListener("ended", onEnded);
     return () => {
+      if (raf) cancelAnimationFrame(raf);
       audio.removeEventListener("timeupdate", onTime);
       audio.removeEventListener("loadedmetadata", onMeta);
       audio.removeEventListener("durationchange", onMeta);
       audio.removeEventListener("ended", onEnded);
     };
-  }, [audio, loadAudioUrl]);
+  }, [audio, loadAudioUrl, prefetchNextUrl]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -400,33 +469,33 @@ function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [volume]);
 
-  const refreshQueue = useCallback(async () => {
-    const q = await playerQueue();
-    if (q.length) setQueue(q);
-  }, []);
-
   const handlePlay = useCallback(
     async (track: Track, list: Track[]) => {
       const gen = ++playGenRef.current;
       // Immediately silence current stream so rapid clicks can't layer audio
       if (audioRef.current) stopAudioElement(audioRef.current);
       try {
+        const cached = urlCacheRef.current.get(track.id);
         const { snapshot: next, url } = await playTrack(track, list);
         if (gen !== playGenRef.current) return;
         setSnapshot(next);
-        setAudioUrl(url.url);
-        loadAudioUrl(url.url, true);
+        const playUrl = cached || url.url;
+        if (cached) urlCacheRef.current.delete(track.id);
+        setAudioUrl(playUrl);
+        loadAudioUrl(playUrl, true);
         setDurationMs(track.durationMs || 0);
         setQueue(list.length ? list : [track]);
+        queueRef.current = list.length ? list : [track];
         if (url.message) setToast(url.message);
         else if (url.via === "unblock") setToast(`已解锁 · ${track.name}`);
         await refreshQueue();
+        prefetchNextUrl(list.length ? list : [track], track.id);
       } catch (e) {
         if (gen !== playGenRef.current) return;
         setToast(e instanceof Error ? e.message : "播放失败");
       }
     },
-    [loadAudioUrl, refreshQueue, stopAudioElement],
+    [loadAudioUrl, prefetchNextUrl, refreshQueue, stopAudioElement],
   );
 
   const handleSeek = useCallback(
@@ -467,13 +536,25 @@ function App() {
     const next = await playerNext();
     if (gen !== playGenRef.current) return;
     if (next?.current) {
+      setPositionMs(0);
+      setDurationMs(next.current.durationMs || 0);
       setSnapshot(next);
       try {
-        const { url } = await playTrack(next.current, queueRef.current);
-        if (gen !== playGenRef.current) return;
-        setAudioUrl(url.url);
-        loadAudioUrl(url.url, true);
-        setDurationMs(next.current.durationMs || 0);
+        const list = queueRef.current;
+        const cached = urlCacheRef.current.get(next.current.id);
+        if (cached) {
+          urlCacheRef.current.delete(next.current.id);
+          setAudioUrl(cached);
+          loadAudioUrl(cached, true);
+        } else {
+          const { snapshot: played, url } = await playTrack(next.current, list);
+          if (gen !== playGenRef.current) return;
+          setSnapshot(played);
+          setAudioUrl(url.url);
+          loadAudioUrl(url.url, true);
+          setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
+        }
+        prefetchNextUrl(list, next.current.id);
       } catch (e) {
         if (gen !== playGenRef.current) return;
         setToast(e instanceof Error ? e.message : "下一首失败");
@@ -486,7 +567,7 @@ function App() {
       const n = list[(i + 1) % list.length];
       await handlePlay(n, list);
     }
-  }, [handlePlay, loadAudioUrl, snapshot.current, stopAudioElement]);
+  }, [handlePlay, loadAudioUrl, prefetchNextUrl, snapshot.current, stopAudioElement]);
 
   const goPrevious = useCallback(async () => {
     if (positionMs > 3000) {
@@ -498,19 +579,31 @@ function App() {
     const next = await playerPrevious();
     if (gen !== playGenRef.current) return;
     if (next?.current) {
+      setPositionMs(0);
+      setDurationMs(next.current.durationMs || 0);
       setSnapshot(next);
       try {
-        const { url } = await playTrack(next.current, queueRef.current);
-        if (gen !== playGenRef.current) return;
-        setAudioUrl(url.url);
-        loadAudioUrl(url.url, true);
-        setDurationMs(next.current.durationMs || 0);
+        const list = queueRef.current;
+        const cached = urlCacheRef.current.get(next.current.id);
+        if (cached) {
+          urlCacheRef.current.delete(next.current.id);
+          setAudioUrl(cached);
+          loadAudioUrl(cached, true);
+        } else {
+          const { snapshot: played, url } = await playTrack(next.current, list);
+          if (gen !== playGenRef.current) return;
+          setSnapshot(played);
+          setAudioUrl(url.url);
+          loadAudioUrl(url.url, true);
+          setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
+        }
+        prefetchNextUrl(list, next.current.id);
       } catch (e) {
         if (gen !== playGenRef.current) return;
         setToast(e instanceof Error ? e.message : "上一首失败");
       }
     }
-  }, [handleSeek, loadAudioUrl, positionMs, stopAudioElement]);
+  }, [handleSeek, loadAudioUrl, positionMs, prefetchNextUrl, stopAudioElement]);
 
   const openPlaylist = useCallback(async (p: PlaylistCard) => {
     setHomeDetail({
@@ -585,7 +678,17 @@ function App() {
     durationMs > 0 ? durationMs : snapshot.current?.durationMs || 0;
 
   return (
-    <div className="shell">
+    <div
+      className="shell"
+      style={
+        snapshot.current?.coverUrl
+          ? ({
+              ["--shell-cover"]: `url(${snapshot.current.coverUrl})`,
+            } as CSSProperties)
+          : undefined
+      }
+    >
+      <div className="shell__ambient" aria-hidden />
       <TitleBar
         title={snapshot.current?.name ? `${snapshot.current.name} · 雲音` : "雲音"}
         playing={snapshot.playing}
@@ -628,8 +731,19 @@ function App() {
               loggedIn={loggedIn}
               onLogin={() => setLoginOpen(true)}
               onPlay={handlePlay}
-              activeId={snapshot.current?.id ?? null}
+              onToggle={async () => {
+                const next = await playerToggle();
+                if (next) setSnapshot(next);
+                else patchLocal({ playing: !snapshot.playing });
+              }}
+              onExtendQueue={(list) => void handleExtendQueue(list)}
+              activeTrack={snapshot.current}
               playing={snapshot.playing}
+              positionMs={positionMs}
+              likedIds={likedIds}
+              onToggleLike={(t) => void handleToggleLike(t)}
+              preservePlayback={snapshot.playing || !!snapshot.current}
+              pulse={pulse}
             />
           ) : null}
           {nav === "library" ? (
@@ -656,30 +770,15 @@ function App() {
             />
           ) : null}
         </main>
-      </div>
-      <AccountDock
-        loggedIn={loggedIn}
-        profile={profile}
-        onLogin={() => setLoginOpen(true)}
-        onLogout={async () => {
-          await authLogout();
-          setLoggedIn(false);
-          setProfile(null);
-          setLikedIds(new Set());
-          setToast("已退出登录");
-          setHomeDetail(null);
-          await loadFeed();
-        }}
-      />
       <PlayerBar
         snapshot={snapshot}
         positionMs={positionMs}
         durationMs={effectiveDuration}
         volume={volume}
         muted={muted}
-          liked={!!snapshot.current && likedIds.has(snapshot.current.id)}
-          canLike={loggedIn}
-          nowPlayingOpen={nowPlayingOpen}
+        liked={!!snapshot.current && likedIds.has(snapshot.current.id)}
+        canLike={loggedIn}
+        nowPlayingOpen={nowPlayingOpen}
         onToggle={async () => {
           const next = await playerToggle();
           if (next) setSnapshot(next);
@@ -720,13 +819,28 @@ function App() {
           if (snapshot.current) setNowPlayingOpen(true);
         }}
       />
+      </div>
+      <AccountDock
+        loggedIn={loggedIn}
+        profile={profile}
+        onLogin={() => setLoginOpen(true)}
+        onLogout={async () => {
+          await authLogout();
+          setLoggedIn(false);
+          setProfile(null);
+          setLikedIds(new Set());
+          setToast("已退出登录");
+          setHomeDetail(null);
+          await loadFeed();
+        }}
+      />
       <NowPlayingView
         open={nowPlayingOpen}
         snapshot={snapshot}
         positionMs={positionMs}
         durationMs={effectiveDuration}
         seeking={seeking}
-        pulse={audioPulse}
+        pulse={pulse}
         liked={!!snapshot.current && likedIds.has(snapshot.current.id)}
         canLike={loggedIn}
         volume={volume}
