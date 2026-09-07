@@ -40,6 +40,7 @@ pub fn run() {
             commands::get_home_feed,
             commands::get_playlist_detail,
             commands::search_songs,
+            commands::search_playlists,
             commands::fm_get,
             commands::fm_trash,
             commands::get_user_playlists,

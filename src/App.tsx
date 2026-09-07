@@ -95,7 +95,6 @@ function App() {
   const [nav, setNav] = useState<NavId>("daily");
   const [feed, setFeed] = useState<HomeFeed | null>(null);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
   const [snapshot, setSnapshot] = useState<PlayerSnapshot>(emptySnapshot);
   const [queue, setQueue] = useState<Track[]>([]);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -929,7 +928,6 @@ function App() {
   const goNav = (id: NavId) => {
     setNav(id);
     setHomeDetail(null);
-    setQuery("");
     if (id === "recent" && loggedIn) {
       void syncAccountRecent();
     }
@@ -1023,20 +1021,20 @@ function App() {
               onLogin={() => setLoginOpen(true)}
             />
           ) : null}
-          {!homeDetail && nav === "home" ? (
-            <HomeView
-              feed={feed}
-              loading={loading}
-              query={query}
-              onQuery={setQuery}
-              activeId={snapshot.current?.id ?? null}
-              onPlay={handlePlay}
-              onOpenPlaylist={(p) => void openPlaylist(p)}
-              loggedIn={loggedIn}
-              likedIds={likedIds}
-              onToggleLike={(t) => void handleToggleLike(t)}
-              onLogin={() => setLoginOpen(true)}
-            />
+          {nav === "home" ? (
+            <div hidden={!!homeDetail} aria-hidden={!!homeDetail}>
+              <HomeView
+                feed={feed}
+                loading={loading}
+                activeId={snapshot.current?.id ?? null}
+                onPlay={handlePlay}
+                onOpenPlaylist={(p) => void openPlaylist(p)}
+                loggedIn={loggedIn}
+                likedIds={likedIds}
+                onToggleLike={(t) => void handleToggleLike(t)}
+                onLogin={() => setLoginOpen(true)}
+              />
+            </div>
           ) : null}
           {!homeDetail && nav === "fm" ? (
             <FmView

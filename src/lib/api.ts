@@ -165,6 +165,22 @@ export async function searchSongs(
   }
 }
 
+export async function searchPlaylists(
+  keyword: string,
+  limit = 24,
+  offset = 0,
+): Promise<PlaylistCard[]> {
+  try {
+    return await call<PlaylistCard[]>("search_playlists", {
+      keyword,
+      limit,
+      offset,
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function fmGet(): Promise<Track[]> {
   return call<Track[]>("fm_get");
 }

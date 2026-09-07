@@ -36,6 +36,20 @@ pub async fn search_songs(
 }
 
 #[tauri::command]
+pub async fn search_playlists(
+    state: State<'_, Arc<AppState>>,
+    keyword: String,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Vec<PlaylistCard>, String> {
+    let mut client = state.client.lock().await;
+    client
+        .search_playlists(&keyword, limit.unwrap_or(24), offset.unwrap_or(0))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn fm_get(state: State<'_, Arc<AppState>>) -> Result<Vec<Track>, String> {
     let mut client = state.client.lock().await;
     client.fm_get().await.map_err(|e| e.to_string())

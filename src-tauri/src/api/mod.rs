@@ -694,6 +694,34 @@ impl NeteaseClient {
             .unwrap_or_default())
     }
 
+    /// Cloud search playlists (`type` 1000).
+    pub async fn search_playlists(
+        &mut self,
+        keyword: &str,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<PlaylistCard>, ApiError> {
+        let json = self
+            .weapi_post(
+                "/weapi/cloudsearch/pc",
+                json!({
+                    "s": keyword,
+                    "type": 1000,
+                    "limit": limit,
+                    "offset": offset,
+                    "total": true
+                }),
+            )
+            .await?;
+        let list = json
+            .pointer("/result/playlists")
+            .or_else(|| json.pointer("/result/playlist/playlists"))
+            .and_then(|p| p.as_array());
+        Ok(list
+            .map(|arr| arr.iter().filter_map(parse_playlist_card).collect())
+            .unwrap_or_default())
+    }
+
     pub async fn fm_get(&mut self) -> Result<Vec<Track>, ApiError> {
         let json = self.weapi_post("/weapi/v1/radio/get", json!({})).await?;
         let data = json.get("data").and_then(|d| d.as_array());

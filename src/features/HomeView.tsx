@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { HomeFeed, PlaylistCard, Track } from "../lib/types";
 import { TrackRow } from "../components/TrackRow";
 import { SearchField } from "../components/SearchField";
 import { EmptyState } from "../components/EmptyState";
-import { searchSongs } from "../lib/api";
+import { searchPlaylists, searchSongs } from "../lib/api";
 import { sizedCoverUrl } from "../lib/coverUrl";
 import "./HomeView.css";
+
+type SearchTab = "songs" | "playlists";
 
 interface Props {
   feed: HomeFeed | null;
   loading: boolean;
-  query: string;
-  onQuery: (q: string) => void;
   activeId: string | null;
   onPlay: (track: Track, queue: Track[]) => void;
   onOpenPlaylist: (playlist: PlaylistCard) => void;
@@ -21,11 +21,49 @@ interface Props {
   onLogin: () => void;
 }
 
+function SearchSkeleton({ mode }: { mode: SearchTab }) {
+  if (mode === "playlists") {
+    return (
+      <div
+        className="playlist-grid home__skel-playlists"
+        aria-busy="true"
+        aria-label="歌单搜索中"
+      >
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div
+            key={i}
+            className="home__skel-card"
+            style={{ ["--i"]: i } as CSSProperties}
+          >
+            <span className="home__skel-cover" />
+            <span className="home__skel-line" />
+            <span className="home__skel-line home__skel-line--short" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="home__skel-tracks"
+      aria-busy="true"
+      aria-label="歌曲搜索中"
+    >
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div
+          key={i}
+          className="home__skel-row"
+          style={{ ["--i"]: i } as CSSProperties}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function HomeView({
   feed,
   loading,
-  query,
-  onQuery,
   activeId,
   onPlay,
   onOpenPlaylist,
@@ -34,32 +72,63 @@ export function HomeView({
   onToggleLike,
   onLogin,
 }: Props) {
-  const [searchHits, setSearchHits] = useState<Track[] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [committed, setCommitted] = useState("");
+  const [searchGen, setSearchGen] = useState(0);
+  const [searchTab, setSearchTab] = useState<SearchTab>("songs");
+  const [songHits, setSongHits] = useState<Track[] | null>(null);
+  const [playlistHits, setPlaylistHits] = useState<PlaylistCard[] | null>(null);
   const [searching, setSearching] = useState(false);
 
   useEffect(() => {
-    const q = query.trim();
+    const q = committed.trim();
     if (!q) {
-      setSearchHits(null);
+      setSongHits(null);
+      setPlaylistHits(null);
+      setSearching(false);
       return;
     }
     let cancelled = false;
-    const t = window.setTimeout(async () => {
-      setSearching(true);
-      const hits = await searchSongs(q);
+    setSearching(true);
+    setSongHits(null);
+    setPlaylistHits(null);
+    void (async () => {
+      const [songs, playlists] = await Promise.all([
+        searchSongs(q),
+        searchPlaylists(q),
+      ]);
       if (!cancelled) {
-        setSearchHits(hits);
+        setSongHits(songs);
+        setPlaylistHits(playlists);
         setSearching(false);
       }
-    }, 300);
+    })();
     return () => {
       cancelled = true;
-      window.clearTimeout(t);
     };
-  }, [query]);
+  }, [committed, searchGen]);
 
-  const searchingMode = query.trim().length > 0;
+  const searchingMode = committed.trim().length > 0;
   const playlists = feed?.playlists ?? [];
+  const songCount = songHits?.length ?? 0;
+  const playlistCount = playlistHits?.length ?? 0;
+  const activeCount = searchTab === "songs" ? songCount : playlistCount;
+  const countLabel =
+    searchTab === "songs" ? `${activeCount} 首` : `${activeCount} 个`;
+  const keyword = committed.trim();
+
+  const submitSearch = (raw: string) => {
+    const q = raw.trim();
+    if (!q) {
+      setCommitted("");
+      return;
+    }
+    setSearching(true);
+    setSongHits(null);
+    setPlaylistHits(null);
+    setCommitted(q);
+    setSearchGen((n) => n + 1);
+  };
 
   return (
     <div className="home">
@@ -73,33 +142,98 @@ export function HomeView({
               : "未登录也可浏览精选歌单与搜索；登录后可看每日推荐。"}
           </p>
         </div>
-        <SearchField value={query} onChange={onQuery} />
+        <SearchField
+          value={draft}
+          onChange={(v) => {
+            setDraft(v);
+            if (!v.trim()) setCommitted("");
+          }}
+          onSubmit={submitSearch}
+          placeholder="搜索歌曲、歌手、歌单，回车查询"
+        />
       </header>
 
       {searchingMode ? (
         <section className="home__section" aria-label="搜索结果">
           <div className="home__section-head">
-            <h2>搜索 · {query.trim()}</h2>
-            <span>{searching ? "搜索中…" : `${searchHits?.length ?? 0} 首`}</span>
+            <h2>搜索 · {keyword}</h2>
+            <span>{searching ? "搜索中…" : countLabel}</span>
           </div>
-          {!searching && (searchHits?.length ?? 0) === 0 ? (
+
+          <div className="home__tabs" role="tablist" aria-label="搜索分类">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={searchTab === "songs"}
+              className={searchTab === "songs" ? "is-active" : undefined}
+              onClick={() => setSearchTab("songs")}
+            >
+              歌曲{!searching && songHits ? ` · ${songCount}` : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={searchTab === "playlists"}
+              className={searchTab === "playlists" ? "is-active" : undefined}
+              onClick={() => setSearchTab("playlists")}
+            >
+              歌单{!searching && playlistHits ? ` · ${playlistCount}` : ""}
+            </button>
+          </div>
+
+          {searching ? (
+            <SearchSkeleton mode={searchTab} />
+          ) : searchTab === "songs" ? (
+            songCount === 0 ? (
+              <EmptyState
+                title={`没有找到「${keyword}」相关歌曲`}
+                body="换个歌名或歌手试试，或切到歌单看看。"
+              />
+            ) : (
+              <div className="track-list" role="list">
+                {(songHits ?? []).map((track, i) => (
+                  <TrackRow
+                    key={track.id}
+                    track={track}
+                    index={i}
+                    active={track.id === activeId}
+                    liked={likedIds.has(track.id)}
+                    canLike={loggedIn}
+                    onPlay={(t) => onPlay(t, songHits ?? [t])}
+                    onToggleLike={onToggleLike}
+                  />
+                ))}
+              </div>
+            )
+          ) : playlistCount === 0 ? (
             <EmptyState
-              title={`没有找到「${query.trim()}」`}
-              body="换个歌名、歌手或歌单关键词试试。"
+              title={`没有找到「${keyword}」相关歌单`}
+              body="换个关键词试试，或切到歌曲看看。"
             />
           ) : (
-            <div className="track-list" role="list">
-              {(searchHits ?? []).map((track, i) => (
-                <TrackRow
-                  key={track.id}
-                  track={track}
-                  index={i}
-                  active={track.id === activeId}
-                  liked={likedIds.has(track.id)}
-                  canLike={loggedIn}
-                  onPlay={(t) => onPlay(t, searchHits ?? [t])}
-                  onToggleLike={onToggleLike}
-                />
+            <div className="playlist-grid">
+              {(playlistHits ?? []).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="playlist-card playlist-card--btn"
+                  onClick={() => onOpenPlaylist(p)}
+                >
+                  <span className="playlist-card__cover">
+                    <img
+                      src={sizedCoverUrl(p.coverUrl, 160)}
+                      alt=""
+                      width={160}
+                      height={160}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </span>
+                  <div>
+                    <h3>{p.name}</h3>
+                    <p>{p.trackCount} 首</p>
+                  </div>
+                </button>
               ))}
             </div>
           )}
