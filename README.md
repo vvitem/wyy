@@ -82,27 +82,6 @@ CI=true pnpm tauri build --bundles app
 
 ---
 
-## 架构
-
-```
-src/                    # React UI（侧栏 / 发现 / 漫游 / 底栏 / 登录）
-src-tauri/src/
-  crypto/               # weapi (AES-CBC+RSA) · eapi (AES-ECB+MD5)
-  api/                  # NeteaseClient + cookie 持久化
-  auth/                 # 二维码 URL / SVG
-  player/               # 队列 · 随机 · 循环
-  unblock/              # 灰歌：官方失败 → 可插拔 Source
-  commands.rs           # Tauri IPC
-  models/               # Track / PlayUrl / HomeFeed
-```
-
-登录：侧栏「扫码登录」→ `auth_qr_start` / `auth_qr_poll`（801 等待 / 802 确认 / 803 成功）。  
-Cookie：`~/Library/Application Support/wyyyy/cookies.json`（Windows：`%APPDATA%/wyyyy/`）。
-
-播放地址：`resolve_play_url` → 官方 URL → `UnblockService`（当前 stub，可换 Kuwo / Kugou / pyncmd）。未登录或失败时不返回假音源。
-
----
-
 ## 许可与声明
 
 仅供学习与个人使用。音乐版权归属网易云及权利方。  
