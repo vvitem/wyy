@@ -84,10 +84,14 @@ export function IconQueue({ size = 16, className }: Props) {
 export function IconDislike({ size = 16, className }: Props) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
-      {/* Thumbs-down — native path, not a rotated thumbs-up */}
+      {/* Broken heart 💔 — same silhouette as IconHeart, split with a crack */}
       <path
         fill="currentColor"
-        d="M15 21H6c-.8 0-1.5-.5-1.8-1.2L1.1 12c-.2-.5.2-1 .7-1H8V4c0-1.1.9-2 2-2h1.2c.6 0 1.1.3 1.4.8l4.2 6.8c.2.3.2.7.2 1.1V19c0 1.1-.9 2-2 2zm4 0V9h4v12h-4z"
+        d="M11.15 8.05 9.8 5.8C8.5 4.3 6.4 3.8 4.6 4.7 1.6 6.2.7 9.9 2.67 12.9c1.55 2.25 4.55 4.85 7.18 6.9l1.3 1V14.2l-2.1-1.7 2.1-1.85-2.05-1.9 2.05-1.7z"
+      />
+      <path
+        fill="currentColor"
+        d="m12.85 8.05 1.35-2.25c1.3-1.5 3.4-2 5.2-1.1 3 1.5 3.9 5.2 1.93 8.2C19.78 15.15 16.78 17.75 14.15 19.8l-1.3 1V14.2l2.1-1.7-2.1-1.85 2.05-1.9-2.05-1.7z"
       />
     </svg>
   );

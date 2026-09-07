@@ -1,11 +1,120 @@
 .nowplaying {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 110;
   display: flex;
   flex-direction: column;
   color: var(--ink);
   background: var(--bg);
+  border-radius: var(--window-radius);
+  overflow: hidden;
+  clip-path: inset(0 round var(--window-radius));
+  transition: border-radius var(--dur-2) var(--ease-out), clip-path var(--dur-2) var(--ease-out);
+}
+
+html.is-window-tiled .nowplaying,
+html.is-window-fullscreen .nowplaying {
+  border-radius: 0;
+  clip-path: none;
+}
+
+/* Always-on drag / chrome hit strip — no -webkit-app-region (steals hover while playing) */
+.nowplaying__top {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: calc(var(--titlebar-h) + 16px);
+  padding: 14px 24px 8px;
+  padding-top: max(14px, env(safe-area-inset-top, 0px));
+  /* Own compositor layer so vinyl/ripple paint won't drop :hover */
+  transform: translateZ(0);
+  isolation: isolate;
+}
+
+.nowplaying__close,
+.nowplaying__fs,
+.nowplaying__eyebrow {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    background var(--dur-1);
+  /* Keep hit-testing on the header; icons don't need pointer-events when faded */
+  pointer-events: none;
+}
+
+.nowplaying__top:hover .nowplaying__close,
+.nowplaying__top:hover .nowplaying__fs,
+.nowplaying__top:hover .nowplaying__eyebrow,
+.nowplaying__top:focus-within .nowplaying__close,
+.nowplaying__top:focus-within .nowplaying__fs,
+.nowplaying__top:focus-within .nowplaying__eyebrow {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.nowplaying__close {
+  justify-self: start;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+
+.nowplaying__close:hover {
+  background: var(--surface-3);
+}
+
+.nowplaying__close:focus {
+  outline: none;
+}
+
+.nowplaying__close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.nowplaying__fs {
+  justify-self: end;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+
+.nowplaying__fs:hover {
+  background: var(--surface-3);
+}
+
+.nowplaying__fs:focus {
+  outline: none;
+}
+
+.nowplaying__fs:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.nowplaying__eyebrow {
+  margin: 0;
+  justify-self: center;
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .nowplaying__bg {
@@ -38,31 +147,39 @@
   contain: strict;
 }
 
-.nowplaying__top,
 .nowplaying__body,
 .nowplaying__dock {
   position: relative;
   z-index: 2;
 }
 
-.nowplaying__screen-ripples {
+.nowplaying__vinyl-wrap {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  overflow: visible;
+  /* Own layer so spin/ripple don't thrash the top chrome hover */
+  transform: translateZ(0);
+  isolation: isolate;
+}
+
+.nowplaying__ripples {
   position: absolute;
   inset: 0;
-  z-index: 1;
   pointer-events: none;
-  overflow: hidden;
+  z-index: 0;
 }
 
 .nowplaying__ripple {
   position: absolute;
-  left: var(--ripple-x, 25%);
-  top: var(--ripple-y, 42%);
-  width: var(--ripple-base, 280px);
-  height: var(--ripple-base, 280px);
+  inset: 0;
   border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--np-accent) 28%, transparent);
   opacity: 0;
-  transform: translate(-50%, -50%) scale(1);
+  transform: scale(1);
   pointer-events: none;
 }
 
@@ -84,119 +201,29 @@
   border-color: color-mix(in srgb, var(--np-accent) 22%, transparent);
 }
 
-.nowplaying__ripple--6,
-.nowplaying__ripple--7 {
-  border-width: 1px;
-  border-color: color-mix(in srgb, var(--np-accent) 16%, transparent);
-}
-
-.nowplaying__ripple--8,
-.nowplaying__ripple--9,
-.nowplaying__ripple--10 {
+.nowplaying__ripple--6 {
   border-width: 1px;
   border-color: color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
-/* One-shot expand fired on each music beat */
-.nowplaying__screen-ripples.is-playing .nowplaying__ripple.is-run {
-  animation: np-ripple-expand 7.2s cubic-bezier(0.12, 0.55, 0.2, 1) forwards;
+/* Beat-fired expand — stays near the cover, not full-screen */
+.nowplaying__vinyl-wrap.is-playing .nowplaying__ripple.is-run {
+  animation: np-ripple-expand 2.8s cubic-bezier(0.12, 0.55, 0.2, 1) forwards;
   will-change: transform, opacity;
 }
 
 @keyframes np-ripple-expand {
   0% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0.48;
+    transform: scale(1);
+    opacity: 0.45;
   }
-  12% {
-    opacity: 0.32;
-  }
-  70% {
-    opacity: 0.1;
+  55% {
+    opacity: 0.12;
   }
   100% {
-    transform: translate(-50%, -50%) scale(6.5);
+    transform: scale(1.72);
     opacity: 0;
   }
-}
-
-.nowplaying__top {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  padding: 18px 24px 8px;
-  opacity: 0;
-  transform: translateY(8px);
-  animation: np-rise 280ms var(--ease-out) 80ms forwards;
-}
-
-.nowplaying__close {
-  justify-self: start;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
-  color: var(--ink);
-  display: grid;
-  place-items: center;
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-  transition:
-    background var(--dur-1),
-    transform var(--dur-2) var(--ease-out),
-    opacity var(--dur-2) var(--ease-out);
-}
-
-.nowplaying__close:hover {
-  background: var(--surface-3);
-  transform: translateY(1px);
-}
-
-.nowplaying__fs {
-  justify-self: end;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
-  color: var(--ink);
-  display: grid;
-  place-items: center;
-  transition:
-    background var(--dur-1),
-    opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
-}
-
-.nowplaying__fs:hover {
-  background: var(--surface-3);
-}
-
-.nowplaying.is-chrome-hidden .nowplaying__fs {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-6px);
-}
-
-.nowplaying.is-chrome-hidden .nowplaying__close {
-  opacity: 0;
-  transform: translateY(-6px);
-  pointer-events: none;
-}
-
-.nowplaying.is-chrome-hidden .nowplaying__eyebrow {
-  opacity: 0;
-  transition: opacity var(--dur-2) var(--ease-out);
-}
-
-.nowplaying__eyebrow {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-sm);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 .nowplaying__spacer {
@@ -210,6 +237,7 @@
   grid-template-columns: minmax(280px, 0.9fr) minmax(320px, 1.1fr);
   gap: 32px;
   padding: 12px 48px 20px;
+  overflow: visible;
 }
 
 @media (min-width: 1400px) {
@@ -236,15 +264,7 @@
   justify-content: center;
   text-align: center;
   padding: 24px;
-}
-
-.nowplaying__vinyl-wrap {
-  position: relative;
-  width: 280px;
-  height: 280px;
-  display: grid;
-  place-items: center;
-  z-index: 1;
+  overflow: visible;
 }
 
 .nowplaying__vinyl {
@@ -458,25 +478,7 @@
 }
 
 /* Immersive chrome-off: keep bar hidden even if still hovering */
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area,
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area:hover,
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area.is-scrolling {
-  scrollbar-width: none;
-  scrollbar-color: transparent transparent;
-}
-
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area::-webkit-scrollbar,
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area:hover::-webkit-scrollbar,
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area.is-scrolling::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
-
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area::-webkit-scrollbar-thumb,
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area:hover::-webkit-scrollbar-thumb,
-.nowplaying.is-chrome-hidden .nowplaying__lyric-scroll.scroll-area.is-scrolling::-webkit-scrollbar-thumb {
-  background: transparent;
-}
+/* (legacy class removed — top chrome is CSS :hover only) */
 
 .nowplaying__lyric-scroll.is-seeking {
   scroll-behavior: auto;
@@ -681,7 +683,6 @@
 @media (prefers-reduced-motion: reduce) {
   .nowplaying__bg,
   .nowplaying__bg::after,
-  .nowplaying__top,
   .nowplaying__vinyl,
   .nowplaying__title,
   .nowplaying__artists,
@@ -697,9 +698,9 @@
   }
 
   .nowplaying__close,
-  .nowplaying.is-chrome-hidden .nowplaying__close {
+  .nowplaying__fs,
+  .nowplaying__eyebrow {
     transition: none;
-    transform: none;
   }
 
   .nowplaying__vinyl,
@@ -711,21 +712,17 @@
     transform: none;
   }
 
-  .nowplaying__screen-ripples.is-playing .nowplaying__ripple.is-run {
+  .nowplaying__vinyl-wrap.is-playing .nowplaying__ripple.is-run {
     animation: none;
     opacity: 0.12;
-    transform: translate(-50%, -50%) scale(1.2);
+    transform: scale(1.08);
   }
 
-  .nowplaying__screen-ripples .nowplaying__ripple--2,
-  .nowplaying__screen-ripples .nowplaying__ripple--3,
-  .nowplaying__screen-ripples .nowplaying__ripple--4,
-  .nowplaying__screen-ripples .nowplaying__ripple--5,
-  .nowplaying__screen-ripples .nowplaying__ripple--6,
-  .nowplaying__screen-ripples .nowplaying__ripple--7,
-  .nowplaying__screen-ripples .nowplaying__ripple--8,
-  .nowplaying__screen-ripples .nowplaying__ripple--9,
-  .nowplaying__screen-ripples .nowplaying__ripple--10 {
+  .nowplaying__ripple--2,
+  .nowplaying__ripple--3,
+  .nowplaying__ripple--4,
+  .nowplaying__ripple--5,
+  .nowplaying__ripple--6 {
     display: none;
   }
 

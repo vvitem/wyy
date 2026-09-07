@@ -11,6 +11,17 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  background: transparent;
+}
+
+#root {
+  overflow: hidden;
+  border-radius: var(--window-radius);
+}
+
+html.is-window-tiled #root,
+html.is-window-fullscreen #root {
+  border-radius: 0;
 }
 
 body {
@@ -18,7 +29,7 @@ body {
   font-size: var(--text-md);
   line-height: var(--lh-body);
   color: var(--ink);
-  background: var(--bg);
+  background: transparent;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }

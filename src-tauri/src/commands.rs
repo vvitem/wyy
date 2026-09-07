@@ -125,7 +125,7 @@ pub async fn player_set_shuffle(
     shuffle: bool,
 ) -> Result<PlayerSnapshot, String> {
     let mut player = state.player.lock().await;
-    player.shuffle = shuffle;
+    player.set_shuffle(shuffle);
     Ok(player.snapshot())
 }
 

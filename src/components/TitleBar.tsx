@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type PointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./TitleBar.css";
 
@@ -26,7 +26,14 @@ export function TitleBar({ title = "雲音", playing = false }: Props) {
   const refreshMaximized = useCallback(async () => {
     if (!isTauri()) return;
     try {
-      setMaximized(await getCurrentWindow().isMaximized());
+      const win = getCurrentWindow();
+      const [maxed, fs] = await Promise.all([
+        win.isMaximized(),
+        win.isFullscreen(),
+      ]);
+      setMaximized(maxed);
+      document.documentElement.classList.toggle("is-window-tiled", maxed);
+      document.documentElement.classList.toggle("is-window-fullscreen", fs);
     } catch {
       /* ignore */
     }
@@ -65,13 +72,15 @@ export function TitleBar({ title = "雲音", playing = false }: Props) {
     await getCurrentWindow().close();
   };
 
-  /** Tauri 2: data-tauri-drag-region alone is unreliable — call startDragging. */
-  const onDragMouseDown = (e: MouseEvent) => {
+  /**
+   * Prefer startDragging on pointerdown — data-tauri-drag-region alone
+   * flaps under overlays / WKWebView. Skip multi-click (zoom) and
+   * non-primary buttons. Do not preventDefault — it cancels drag on macOS.
+   */
+  const onDragPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    // detail>1 is the 2nd click of a double-click — don't start a drag
     if (e.detail > 1) return;
     if (!isTauri()) return;
-    e.preventDefault();
     void getCurrentWindow().startDragging().catch(() => undefined);
   };
 
@@ -83,6 +92,7 @@ export function TitleBar({ title = "雲音", playing = false }: Props) {
   const controls = (
     <div
       className={`titlebar__controls ${mac ? "titlebar__controls--mac" : "titlebar__controls--win"}`}
+      data-tauri-drag-region="false"
     >
       {mac ? (
         <>
@@ -160,7 +170,7 @@ export function TitleBar({ title = "雲音", playing = false }: Props) {
       <div
         className="titlebar__drag"
         data-tauri-drag-region
-        onMouseDown={onDragMouseDown}
+        onPointerDown={onDragPointerDown}
         onDoubleClick={onDragDoubleClick}
       >
         <p className="titlebar__label">{title}</p>

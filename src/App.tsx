@@ -679,7 +679,7 @@ function App() {
 
   return (
     <div
-      className="shell"
+      className={`shell ${nowPlayingOpen ? "is-now-playing" : ""}`}
       style={
         snapshot.current?.coverUrl
           ? ({

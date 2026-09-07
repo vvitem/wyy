@@ -9,6 +9,21 @@
     radial-gradient(ellipse 50% 35% at 100% 0%, rgba(236, 65, 65, 0.05), transparent 50%),
     var(--bg);
   isolation: isolate;
+  border-radius: var(--window-radius);
+  overflow: hidden;
+  /* Contain fixed overlays + force rounded clip on WKWebView transparent windows.
+     Outer drop-shadow paints into the transparent corner pockets — use a hairline only. */
+  transform: translateZ(0);
+  clip-path: inset(0 round var(--window-radius));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  transition: border-radius var(--dur-2) var(--ease-out), clip-path var(--dur-2) var(--ease-out);
+}
+
+/* Maximized / native fullscreen: flush to display edges */
+html.is-window-tiled .shell,
+html.is-window-fullscreen .shell {
+  border-radius: 0;
+  clip-path: none;
 }
 
 .shell__ambient {
@@ -46,6 +61,12 @@
 .shell > .titlebar {
   grid-column: 1 / -1;
   grid-row: 1;
+  z-index: 100;
+}
+
+.shell.is-now-playing > .titlebar {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .shell > .sidebar {

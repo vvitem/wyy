@@ -6,6 +6,12 @@
   pointer-events: none;
   transition: opacity var(--dur-2) var(--ease-out);
   z-index: 30;
+  border-radius: var(--window-radius);
+}
+
+html.is-window-tiled .queue-scrim,
+html.is-window-fullscreen .queue-scrim {
+  border-radius: 0;
 }
 
 .queue-scrim.is-open {
@@ -28,6 +34,13 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  border-radius: 0 var(--window-radius) 0 0;
+  overflow: hidden;
+}
+
+html.is-window-tiled .queue-drawer,
+html.is-window-fullscreen .queue-drawer {
+  border-radius: 0;
 }
 
 .queue-drawer.is-open {

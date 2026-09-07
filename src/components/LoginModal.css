@@ -7,6 +7,13 @@
   background: rgba(0, 0, 0, 0.62);
   backdrop-filter: blur(8px);
   animation: login-fade var(--dur-2) var(--ease-out);
+  border-radius: var(--window-radius);
+  overflow: hidden;
+}
+
+html.is-window-tiled .login-scrim,
+html.is-window-fullscreen .login-scrim {
+  border-radius: 0;
 }
 
 .login-modal {

@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import type { CSSProperties } from "react";
-import type { LyricLine, LyricPayload, PlayerSnapshot, Track } from "../lib/types";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";import type { LyricLine, LyricPayload, PlayerSnapshot, Track } from "../lib/types";
 import type { PulseEngine } from "../lib/usePulseEngine";
 import { getSongLyric } from "../lib/api";
 import { useWindowFullscreen } from "../lib/useWindowFullscreen";
+import {
+  onWindowDragPointerDown,
+  toggleWindowMaximize,
+} from "../lib/windowDrag";
 import { CoverArt } from "../components/CoverArt";
 import {
   IconChevronDown,
@@ -48,8 +51,6 @@ interface Props {
   onVolume: (v: number) => void;
   onToggleMute: () => void;
 }
-
-const CHROME_IDLE_MS = 2500;
 
 function formatTime(ms: number) {
   if (!Number.isFinite(ms) || ms < 0) return "0:00";
@@ -136,7 +137,6 @@ export function NowPlayingView({
   const [lyricError, setLyricError] = useState<string | null>(null);
   const [loadingLyric, setLoadingLyric] = useState(false);
   const [userPinned, setUserPinned] = useState(false);
-  const [chromeVisible, setChromeVisible] = useState(true);
   const [volOpen, setVolOpen] = useState(false);
   const [volDragging, setVolDragging] = useState(false);
   const { fullscreen, toggle: toggleFullscreen } = useWindowFullscreen();
@@ -145,7 +145,6 @@ export function NowPlayingView({
   const pinTimer = useRef<number | null>(null);
   const scrollHideTimer = useRef<number | null>(null);
   const lyricScrollRef = useRef<HTMLDivElement | null>(null);
-  const chromeTimer = useRef<number | null>(null);
   const firstScroll = useRef(true);
   const trackIdRef = useRef<string | null>(null);
   const detachPulse = useRef<(() => void) | null>(null);
@@ -204,40 +203,6 @@ export function NowPlayingView({
     rippleSlotRef.current = 0;
   }, [snapshot.playing]);
 
-  // Anchor full-screen ripples to the vinyl center
-  useEffect(() => {
-    if (!open) return;
-    const sync = () => {
-      const root = rootRef.current;
-      const vinyl = vinylRef.current;
-      if (!root || !vinyl) return;
-      const rr = root.getBoundingClientRect();
-      const vr = vinyl.getBoundingClientRect();
-      root.style.setProperty(
-        "--ripple-x",
-        `${vr.left + vr.width / 2 - rr.left}px`,
-      );
-      root.style.setProperty(
-        "--ripple-y",
-        `${vr.top + vr.height / 2 - rr.top}px`,
-      );
-      root.style.setProperty(
-        "--ripple-base",
-        `${Math.max(vr.width, vr.height)}px`,
-      );
-    };
-    sync();
-    const ro =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
-    if (rootRef.current) ro?.observe(rootRef.current);
-    if (vinylRef.current) ro?.observe(vinylRef.current);
-    window.addEventListener("resize", sync);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("resize", sync);
-    };
-  }, [open, track?.id, fullscreen]);
-
   useEffect(() => {
     if (!volOpen) return;
     const onDoc = (e: Event) => {
@@ -282,24 +247,8 @@ export function NowPlayingView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [volDragging, onVolume]);
 
-  const bumpChrome = () => {
-    setChromeVisible(true);
-    if (chromeTimer.current) window.clearTimeout(chromeTimer.current);
-    chromeTimer.current = window.setTimeout(() => {
-      const active = document.activeElement;
-      if (
-        active instanceof HTMLElement &&
-        (active === closeRef.current ||
-          active.closest(".nowplaying__close") ||
-          active.closest(".nowplaying__fs") ||
-          active.closest(".nowplaying__volume") ||
-          active.closest(".player__vol-pop"))
-      ) {
-        return;
-      }
-      setChromeVisible(false);
-    }, CHROME_IDLE_MS);
-  };
+  // Top close/fullscreen chrome is CSS :hover only — JS show/hide flickered
+  // during playback because positionMs re-renders + compositor hover drops.
 
   useEffect(() => {
     if (!open || !track) return;
@@ -335,7 +284,21 @@ export function NowPlayingView({
 
   useEffect(() => {
     if (!open) return;
-    bumpChrome();
+    // Park focus on the dialog shell — never autofocus the dismiss control
+    const focusShell = () => {
+      const root = rootRef.current;
+      root?.focus({ preventScroll: true });
+      if (
+        document.activeElement instanceof HTMLElement &&
+        (document.activeElement.closest(".nowplaying__close") ||
+          document.activeElement.closest(".nowplaying__fs"))
+      ) {
+        document.activeElement.blur();
+        root?.focus({ preventScroll: true });
+      }
+    };
+    focusShell();
+    const raf = window.requestAnimationFrame(focusShell);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key === " ") {
@@ -344,22 +307,13 @@ export function NowPlayingView({
         e.preventDefault();
         onToggle();
       }
-      bumpChrome();
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
-      if (chromeTimer.current) window.clearTimeout(chromeTimer.current);
     };
   }, [open, onClose, onToggle]);
-
-  useEffect(() => {
-    if (!open) {
-      setChromeVisible(true);
-      return;
-    }
-    bumpChrome();
-  }, [open]);
 
   const rows = useMemo(
     () => mergeTranslation(lyric?.lines ?? [], lyric?.translated ?? []),
@@ -400,6 +354,14 @@ export function NowPlayingView({
     [],
   );
 
+  const onDragPointerDown = (e: ReactPointerEvent) => {
+    onWindowDragPointerDown(e);
+  };
+
+  const onDragDoubleClick = () => {
+    void toggleWindowMaximize();
+  };
+
   if (!open || !track) return null;
 
   const progress = durationMs > 0 ? Math.min(1, positionMs / durationMs) : 0;
@@ -409,12 +371,11 @@ export function NowPlayingView({
   return (
     <div
       ref={setPulseRoot}
-      className={`nowplaying ${chromeVisible ? "is-chrome" : "is-chrome-hidden"}`}
+      className="nowplaying"
       role="dialog"
       aria-modal="true"
       aria-label="正在播放"
-      onMouseMove={bumpChrome}
-      onMouseEnter={bumpChrome}
+      tabIndex={-1}
       style={
         {
           ["--np-accent"]: accent,
@@ -424,36 +385,19 @@ export function NowPlayingView({
       }
     >
       <div className="nowplaying__bg" aria-hidden />
-      <div
-        ref={ripplesRef}
-        className={`nowplaying__screen-ripples ${snapshot.playing ? "is-playing" : ""}`}
-        aria-hidden
+      <header
+        className="nowplaying__top"
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement | null)?.closest("button")) return;
+          onDragPointerDown(e);
+        }}
+        onDoubleClick={onDragDoubleClick}
       >
-        <span className="nowplaying__ripple nowplaying__ripple--1" />
-        <span className="nowplaying__ripple nowplaying__ripple--2" />
-        <span className="nowplaying__ripple nowplaying__ripple--3" />
-        <span className="nowplaying__ripple nowplaying__ripple--4" />
-        <span className="nowplaying__ripple nowplaying__ripple--5" />
-        <span className="nowplaying__ripple nowplaying__ripple--6" />
-        <span className="nowplaying__ripple nowplaying__ripple--7" />
-        <span className="nowplaying__ripple nowplaying__ripple--8" />
-        <span className="nowplaying__ripple nowplaying__ripple--9" />
-        <span className="nowplaying__ripple nowplaying__ripple--10" />
-      </div>
-      <header className="nowplaying__top">
         <button
           ref={closeRef}
           type="button"
           className="nowplaying__close"
           onClick={onClose}
-          onFocus={bumpChrome}
-          onMouseEnter={() => {
-            setChromeVisible(true);
-            if (chromeTimer.current) window.clearTimeout(chromeTimer.current);
-          }}
-          onMouseLeave={bumpChrome}
-          tabIndex={chromeVisible ? 0 : -1}
-          aria-hidden={!chromeVisible}
           aria-label="收起"
           title="收起"
         >
@@ -464,9 +408,6 @@ export function NowPlayingView({
           type="button"
           className="nowplaying__fs"
           onClick={() => void toggleFullscreen()}
-          onFocus={bumpChrome}
-          tabIndex={chromeVisible ? 0 : -1}
-          aria-hidden={!chromeVisible}
           aria-label={fullscreen ? "退出全屏" : "全屏"}
           title={fullscreen ? "退出全屏" : "全屏"}
         >
@@ -480,6 +421,18 @@ export function NowPlayingView({
             ref={vinylRef}
             className={`nowplaying__vinyl-wrap ${snapshot.playing ? "is-playing" : ""}`}
           >
+            <div
+              ref={ripplesRef}
+              className="nowplaying__ripples"
+              aria-hidden
+            >
+              <span className="nowplaying__ripple nowplaying__ripple--1" />
+              <span className="nowplaying__ripple nowplaying__ripple--2" />
+              <span className="nowplaying__ripple nowplaying__ripple--3" />
+              <span className="nowplaying__ripple nowplaying__ripple--4" />
+              <span className="nowplaying__ripple nowplaying__ripple--5" />
+              <span className="nowplaying__ripple nowplaying__ripple--6" />
+            </div>
             <div
               className={`nowplaying__vinyl ${snapshot.playing ? "is-spinning" : ""}`}
             >
@@ -594,13 +547,11 @@ export function NowPlayingView({
               aria-haspopup="true"
               onClick={() => {
                 setVolOpen((v) => !v);
-                bumpChrome();
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 onToggleMute();
               }}
-              onFocus={bumpChrome}
               title="点击调节 · 右键静音"
             >
               {muted || volume === 0 ? (
@@ -615,7 +566,6 @@ export function NowPlayingView({
                 role="dialog"
                 aria-label="音量"
                 onPointerDown={(e) => e.stopPropagation()}
-                onMouseMove={bumpChrome}
               >
                 <span className="player__vol-pct">{volPct}</span>
                 <div
@@ -635,7 +585,6 @@ export function NowPlayingView({
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     setVolDragging(true);
                     setVolumeFromClientY(e.clientY);
-                    bumpChrome();
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "ArrowUp" || e.key === "ArrowRight") {

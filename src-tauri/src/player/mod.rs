@@ -1,4 +1,5 @@
 use crate::models::{PlayVia, PlayerSnapshot, RepeatMode, Track};
+use rand::seq::SliceRandom;
 
 #[derive(Debug, Default)]
 pub struct PlayerState {
@@ -9,6 +10,10 @@ pub struct PlayerState {
     pub shuffle: bool,
     pub repeat: RepeatMode,
     pub via: Option<PlayVia>,
+    /// Remaining indices to play while shuffle is on (excludes current).
+    shuffle_bag: Vec<usize>,
+    /// Played indices for previous() while shuffle is on.
+    shuffle_history: Vec<usize>,
 }
 
 impl PlayerState {
@@ -24,7 +29,29 @@ impl PlayerState {
         }
     }
 
+    fn rebuild_shuffle_bag(&mut self) {
+        self.shuffle_bag.clear();
+        if !self.shuffle || self.queue.len() <= 1 {
+            return;
+        }
+        self.shuffle_bag = (0..self.queue.len())
+            .filter(|&i| i != self.index)
+            .collect();
+        self.shuffle_bag.shuffle(&mut rand::thread_rng());
+    }
+
+    pub fn set_shuffle(&mut self, shuffle: bool) {
+        self.shuffle = shuffle;
+        if shuffle {
+            self.rebuild_shuffle_bag();
+        } else {
+            self.shuffle_bag.clear();
+            self.shuffle_history.clear();
+        }
+    }
+
     pub fn play_track(&mut self, track: Track, queue: Vec<Track>, via: Option<PlayVia>) {
+        let prev_id = self.queue.get(self.index).map(|t| t.id.clone());
         if queue.is_empty() {
             self.queue = vec![track.clone()];
             self.index = 0;
@@ -39,6 +66,13 @@ impl PlayerState {
         self.playing = true;
         self.position_ms = 0;
         self.via = via;
+
+        // Reloading the already-selected track (e.g. resolve URL after next)
+        // must keep the shuffle bag/history intact.
+        if prev_id.as_ref() != Some(&track.id) {
+            self.shuffle_history.clear();
+            self.rebuild_shuffle_bag();
+        }
     }
 
     pub fn toggle(&mut self) {
@@ -52,8 +86,29 @@ impl PlayerState {
         if self.queue.is_empty() {
             return;
         }
+
         match self.repeat {
-            RepeatMode::One => {}
+            RepeatMode::One => {
+                // Restart current track; ignore shuffle.
+            }
+            _ if self.shuffle => {
+                if self.queue.len() == 1 {
+                    // Only one track — restart it.
+                } else {
+                    if self.shuffle_bag.is_empty() {
+                        if matches!(self.repeat, RepeatMode::Off) {
+                            // One full shuffle cycle finished.
+                            self.playing = false;
+                            return;
+                        }
+                        self.rebuild_shuffle_bag();
+                    }
+                    if let Some(next_idx) = self.shuffle_bag.pop() {
+                        self.shuffle_history.push(self.index);
+                        self.index = next_idx;
+                    }
+                }
+            }
             RepeatMode::All => {
                 self.index = (self.index + 1) % self.queue.len();
             }
@@ -82,10 +137,14 @@ impl PlayerState {
         if let Some(id) = current_id {
             if let Some(i) = self.queue.iter().position(|t| t.id == id) {
                 self.index = i;
-                return;
+            } else {
+                self.index = self.index.min(self.queue.len().saturating_sub(1));
             }
+        } else {
+            self.index = self.index.min(self.queue.len().saturating_sub(1));
         }
-        self.index = self.index.min(self.queue.len().saturating_sub(1));
+        // Queue membership changed — rebuild remaining shuffle picks.
+        self.rebuild_shuffle_bag();
     }
 
     pub fn previous(&mut self) {
@@ -96,11 +155,28 @@ impl PlayerState {
             self.position_ms = 0;
             return;
         }
-        self.index = if self.index == 0 {
-            self.queue.len() - 1
+        if self.shuffle {
+            if let Some(prev) = self.shuffle_history.pop() {
+                self.shuffle_bag.push(self.index);
+                self.index = prev;
+            } else if self.queue.len() > 1 {
+                // No history yet — pick any other track at random.
+                let mut candidates: Vec<usize> = (0..self.queue.len())
+                    .filter(|&i| i != self.index)
+                    .collect();
+                candidates.shuffle(&mut rand::thread_rng());
+                if let Some(i) = candidates.pop() {
+                    self.shuffle_bag.push(self.index);
+                    self.index = i;
+                }
+            }
         } else {
-            self.index - 1
-        };
+            self.index = if self.index == 0 {
+                self.queue.len() - 1
+            } else {
+                self.index - 1
+            };
+        }
         self.position_ms = 0;
         self.playing = true;
         self.via = None;
@@ -110,10 +186,14 @@ impl PlayerState {
         if index >= self.queue.len() {
             return;
         }
+        if index != self.index {
+            self.shuffle_history.clear();
+        }
         self.index = index;
         self.position_ms = 0;
         self.playing = true;
         self.via = None;
+        self.rebuild_shuffle_bag();
     }
 
     pub fn cycle_repeat(&mut self) {
@@ -122,5 +202,78 @@ impl PlayerState {
             RepeatMode::All => RepeatMode::One,
             RepeatMode::One => RepeatMode::Off,
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::PlayVia;
+
+    fn track(id: &str) -> Track {
+        Track {
+            id: id.into(),
+            name: id.into(),
+            artists: vec![],
+            album: String::new(),
+            cover_url: String::new(),
+            duration_ms: 1_000,
+            privilege: crate::models::TrackPrivilege::Playable,
+            source_hint: None,
+        }
+    }
+
+    #[test]
+    fn shuffle_next_leaves_current_track() {
+        let tracks: Vec<Track> = (0..8).map(|i| track(&i.to_string())).collect();
+        let mut p = PlayerState::default();
+        p.play_track(tracks[0].clone(), tracks, Some(PlayVia::Official));
+        p.set_shuffle(true);
+
+        let start = p.index;
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(start);
+
+        for _ in 0..7 {
+            p.next();
+            assert_ne!(p.index, start, "first hop must leave start track");
+            assert!(seen.insert(p.index), "shuffle must not repeat within a cycle");
+            assert!(p.playing);
+        }
+    }
+
+    #[test]
+    fn shuffle_off_after_full_cycle_stops() {
+        let tracks: Vec<Track> = (0..3).map(|i| track(&i.to_string())).collect();
+        let mut p = PlayerState::default();
+        p.play_track(tracks[0].clone(), tracks, None);
+        p.set_shuffle(true);
+        p.repeat = RepeatMode::Off;
+
+        p.next();
+        p.next();
+        // Third next exhausts the bag under Repeat::Off
+        p.next();
+        assert!(!p.playing);
+    }
+
+    #[test]
+    fn play_track_same_id_keeps_shuffle_bag() {
+        let tracks: Vec<Track> = (0..5).map(|i| track(&i.to_string())).collect();
+        let mut p = PlayerState::default();
+        p.play_track(tracks[0].clone(), tracks.clone(), None);
+        p.set_shuffle(true);
+        p.next();
+        let after_next = p.index;
+        let bag_len = p.shuffle_bag.len();
+
+        // Frontend reloads URL via play_track for the already-selected track.
+        p.play_track(
+            tracks[after_next].clone(),
+            tracks,
+            Some(PlayVia::Official),
+        );
+        assert_eq!(p.index, after_next);
+        assert_eq!(p.shuffle_bag.len(), bag_len);
     }
 }
