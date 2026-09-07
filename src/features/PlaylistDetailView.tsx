@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { Track } from "../lib/types";
 import { TrackRow } from "../components/TrackRow";
+import { sizedCoverUrl } from "../lib/coverUrl";
 import "./PlaylistDetailView.css";
 
 interface Props {
@@ -39,7 +40,14 @@ export function PlaylistDetailView({
       </button>
       <header className="plist__hero">
         {coverUrl ? (
-          <img className="plist__cover" src={coverUrl} alt="" width={140} height={140} />
+          <img
+            className="plist__cover"
+            src={sizedCoverUrl(coverUrl, 140)}
+            alt=""
+            width={140}
+            height={140}
+            decoding="async"
+          />
         ) : (
           <div className="plist__cover plist__cover--empty" />
         )}

@@ -1,6 +1,8 @@
 .nowplaying {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 110;
   display: flex;
   flex-direction: column;
@@ -22,12 +24,14 @@ html.is-window-fullscreen .nowplaying {
 .nowplaying__top {
   position: relative;
   z-index: 5;
+  flex: 0 0 auto; /* never compress — resize was clipping 40px controls in half */
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  min-height: calc(var(--titlebar-h) + 16px);
-  padding: 14px 24px 8px;
-  padding-top: max(14px, env(safe-area-inset-top, 0px));
+  /* Room for 40px buttons + vertical padding under border-box */
+  min-height: 64px;
+  padding: 12px 24px;
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
   /* Own compositor layer so vinyl/ripple paint won't drop :hover */
   transform: translateZ(0);
   isolation: isolate;
@@ -37,10 +41,10 @@ html.is-window-fullscreen .nowplaying {
 .nowplaying__fs,
 .nowplaying__eyebrow {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(-6px);
   transition:
-    opacity 160ms ease,
-    transform 160ms ease,
+    opacity 180ms ease,
+    transform 180ms ease,
     background var(--dur-1);
   /* Keep hit-testing on the header; icons don't need pointer-events when faded */
   pointer-events: none;
@@ -137,13 +141,13 @@ html.is-window-fullscreen .nowplaying {
 .nowplaying__bg::after {
   content: "";
   position: absolute;
-  inset: -8%;
+  inset: -4%;
   background-image: var(--cover);
   background-size: cover;
   background-position: center;
-  filter: blur(32px) saturate(1.1);
-  opacity: 0.2;
-  transform: translateZ(0) scale(1.08);
+  filter: blur(22px) saturate(1.05);
+  opacity: 0.18;
+  transform: translateZ(0);
   contain: strict;
 }
 
@@ -151,6 +155,12 @@ html.is-window-fullscreen .nowplaying {
 .nowplaying__dock {
   position: relative;
   z-index: 2;
+}
+
+.nowplaying__dock {
+  flex: 0 0 auto;
+  /* Pin to bottom even if body flex-grow flakes out during resize */
+  margin-top: auto;
 }
 
 .nowplaying__vinyl-wrap {
@@ -209,7 +219,6 @@ html.is-window-fullscreen .nowplaying {
 /* Beat-fired expand — stays near the cover, not full-screen */
 .nowplaying__vinyl-wrap.is-playing .nowplaying__ripple.is-run {
   animation: np-ripple-expand 2.8s cubic-bezier(0.12, 0.55, 0.2, 1) forwards;
-  will-change: transform, opacity;
 }
 
 @keyframes np-ripple-expand {
@@ -231,7 +240,7 @@ html.is-window-fullscreen .nowplaying {
 }
 
 .nowplaying__body {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(280px, 0.9fr) minmax(320px, 1.1fr);
@@ -354,6 +363,8 @@ html.is-window-fullscreen .nowplaying {
   gap: 10px;
   margin-top: 14px;
   animation-delay: 360ms;
+  position: relative;
+  z-index: 3;
 }
 
 .nowplaying__like {
@@ -547,7 +558,7 @@ html.is-window-fullscreen .nowplaying {
 }
 
 .nowplaying__dock {
-  padding: 8px 48px 28px;
+  padding: 8px 48px 20px;
   opacity: 0;
   transform: translateY(8px);
   animation: np-rise 320ms var(--ease-out) 440ms forwards;

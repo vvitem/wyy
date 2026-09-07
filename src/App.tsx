@@ -20,6 +20,7 @@ import {
   resolvePlayUrl,
   setSongLike,
 } from "./lib/api";
+import { ambientCoverUrl } from "./lib/coverUrl";
 import type {
   AccountProfile,
   HomeFeed,
@@ -35,6 +36,7 @@ import { QueueDrawer } from "./components/QueueDrawer";
 import { CommentsDrawer } from "./components/CommentsDrawer";
 import { LoginModal } from "./components/LoginModal";
 import { HomeView } from "./features/HomeView";
+import { DailyView } from "./features/DailyView";
 import { PlaylistDetailView } from "./features/PlaylistDetailView";
 import { FmView } from "./features/FmView";
 import { LibraryView } from "./features/LibraryView";
@@ -71,7 +73,7 @@ function qrStatusLabel(code: number): string {
 }
 
 function App() {
-  const [nav, setNav] = useState<NavId>("home");
+  const [nav, setNav] = useState<NavId>("daily");
   const [feed, setFeed] = useState<HomeFeed | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -106,8 +108,9 @@ function App() {
   const likeBusyRef = useRef(false);
   /** Bumps on every play request — stale async URL resolves must not apply. */
   const playGenRef = useRef(0);
-  /** Prefetched play URLs keyed by track id (next-in-queue warm cache). */
+  /** Prefetched play URLs keyed by track id (next-in-queue warm cache). Cap size. */
   const urlCacheRef = useRef<Map<string, string>>(new Map());
+  const URL_CACHE_MAX = 6;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
@@ -352,7 +355,14 @@ function App() {
     if (!next || urlCacheRef.current.has(next.id)) return;
     void resolvePlayUrl(next)
       .then((url) => {
-        if (url.url) urlCacheRef.current.set(next.id, url.url);
+        if (!url.url) return;
+        const cache = urlCacheRef.current;
+        cache.set(next.id, url.url);
+        while (cache.size > URL_CACHE_MAX) {
+          const oldest = cache.keys().next().value;
+          if (oldest === undefined) break;
+          cache.delete(oldest);
+        }
       })
       .catch(() => undefined);
   }, []);
@@ -360,10 +370,15 @@ function App() {
   const handleExtendQueue = useCallback(
     async (list: Track[]) => {
       if (!list.length) return;
-      setQueue(list);
-      queueRef.current = list;
       const snap = await playerSetQueue(list);
-      // Only bump queueLen — never clobber current/playing from a concurrent auto-next.
+      // Backend may prepend the still-playing track when it wasn't in `list`
+      // (e.g. entered FM while another session was playing). Prefer authoritative queue.
+      const q = await playerQueue();
+      const effective = q.length ? q : list;
+      setQueue(effective);
+      queueRef.current = effective;
+      // Only bump queueLen / align current when ids match — never clobber a
+      // concurrent auto-next with a stale extend snapshot.
       if (snap) {
         setSnapshot((s) => ({
           ...s,
@@ -374,7 +389,7 @@ function App() {
               : s.current,
         }));
       }
-      prefetchNextUrl(list, snapshot.current?.id ?? null);
+      prefetchNextUrl(effective, snapshot.current?.id ?? null);
     },
     [prefetchNextUrl, snapshot.current?.id],
   );
@@ -683,7 +698,7 @@ function App() {
       style={
         snapshot.current?.coverUrl
           ? ({
-              ["--shell-cover"]: `url(${snapshot.current.coverUrl})`,
+              ["--shell-cover"]: `url(${ambientCoverUrl(snapshot.current.coverUrl)})`,
             } as CSSProperties)
           : undefined
       }
@@ -696,6 +711,18 @@ function App() {
       <Sidebar active={nav} onNavigate={goNav} />
       <div className="shell__main">
         <main className="shell__content scroll-area" id="main">
+          {nav === "daily" ? (
+            <DailyView
+              tracks={feed?.daily ?? []}
+              loading={loading}
+              loggedIn={loggedIn}
+              activeId={snapshot.current?.id ?? null}
+              likedIds={likedIds}
+              onPlay={handlePlay}
+              onToggleLike={(t) => void handleToggleLike(t)}
+              onLogin={() => setLoginOpen(true)}
+            />
+          ) : null}
           {nav === "home" ? (
             homeDetail ? (
               <PlaylistDetailView

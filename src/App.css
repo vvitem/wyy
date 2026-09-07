@@ -32,10 +32,16 @@ html.is-window-fullscreen .shell {
   z-index: 0;
   pointer-events: none;
   background: var(--shell-cover, none) center / cover no-repeat;
-  filter: blur(36px) saturate(1.1);
-  opacity: 0.18;
-  transform: translateZ(0) scale(1.15);
+  /* Smaller blur + no scale — full-res covers were inflating WebView2 GPU memory */
+  filter: blur(24px) saturate(1.05);
+  opacity: 0.16;
+  transform: translateZ(0);
   contain: strict;
+}
+
+/* Now Playing already paints its own ambience — drop the duplicate layer */
+.shell.is-now-playing .shell__ambient {
+  display: none;
 }
 
 .shell__ambient::after {
@@ -104,6 +110,13 @@ html.is-window-fullscreen .shell {
 .shell__main > .player {
   flex-shrink: 0;
   z-index: 20;
+}
+
+/* NP is a full-bleed overlay — hide the mini bar so it can't peek through / steal height cues */
+.shell.is-now-playing .shell__main > .player,
+.shell.is-now-playing > .account-dock {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .placeholder {

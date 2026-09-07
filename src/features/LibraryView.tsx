@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { PlaylistCard, Track } from "../lib/types";
 import { EmptyState } from "../components/EmptyState";
 import { getPlaylistDetail, getUserPlaylists } from "../lib/api";
+import { sizedCoverUrl } from "../lib/coverUrl";
 import { PlaylistDetailView } from "./PlaylistDetailView";
 import "./LibraryView.css";
 
@@ -143,7 +144,14 @@ export function LibraryView({
             className="library__liked"
             onClick={() => void openPlaylist(liked)}
           >
-            <img src={liked.coverUrl} alt="" />
+            <img
+              src={sizedCoverUrl(liked.coverUrl, 120)}
+              alt=""
+              width={120}
+              height={120}
+              loading="lazy"
+              decoding="async"
+            />
             <div>
               <h2>{liked.name}</h2>
               <p>{liked.trackCount} 首 · 点击打开</p>
@@ -166,7 +174,16 @@ export function LibraryView({
               className="playlist-card playlist-card--btn"
               onClick={() => void openPlaylist(p)}
             >
-              <img src={p.coverUrl} alt="" />
+              <span className="playlist-card__cover">
+                <img
+                  src={sizedCoverUrl(p.coverUrl, 120)}
+                  alt=""
+                  width={120}
+                  height={120}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </span>
               <div>
                 <h3>{p.name}</h3>
                 <p>{p.trackCount} 首</p>

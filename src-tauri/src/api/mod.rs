@@ -754,14 +754,18 @@ impl NeteaseClient {
         let id: i64 = track_id
             .parse()
             .map_err(|_| ApiError::Parse("bad track id".into()))?;
+        // Official clients put alg/trackId/like/time on the query string as well as body.
+        let path = format!(
+            "/weapi/radio/like?alg=itembased&trackId={id}&like={like}&time=25"
+        );
         let json = self
             .weapi_post(
-                "/weapi/radio/like",
+                &path,
                 json!({
                     "alg": "itembased",
                     "trackId": id,
                     "like": like,
-                    "time": "3",
+                    "time": "25",
                 }),
             )
             .await?;

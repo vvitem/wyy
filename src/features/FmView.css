@@ -16,9 +16,9 @@
       transparent 70%
     ),
     var(--cover) center / cover no-repeat;
-  filter: blur(28px) saturate(1.1);
-  opacity: 0.28;
-  transform: translateZ(0) scale(1.12);
+  filter: blur(20px) saturate(1.05);
+  opacity: 0.26;
+  transform: translateZ(0);
   pointer-events: none;
   z-index: 0;
   contain: strict;
@@ -113,7 +113,6 @@
   border: 1.5px solid color-mix(in srgb, var(--accent) 26%, transparent);
   opacity: 0;
   transform: scale(1);
-  will-change: transform, opacity;
 }
 
 .fm__cover-wrap.is-playing .fm__ripple {

@@ -1,6 +1,6 @@
 import "./Sidebar.css";
 
-export type NavId = "home" | "fm" | "library" | "cloud";
+export type NavId = "daily" | "home" | "fm" | "library" | "cloud";
 
 export interface UserProfile {
   userId: string;
@@ -21,6 +21,7 @@ interface AccountDockProps {
 }
 
 const items: { id: NavId; label: string; hint: string }[] = [
+  { id: "daily", label: "每日推荐", hint: "Daily" },
   { id: "home", label: "发现", hint: "Discover" },
   { id: "fm", label: "漫游", hint: "FM" },
   { id: "library", label: "我的", hint: "Library" },

@@ -128,20 +128,28 @@ impl PlayerState {
 
     /// Replace the queue while keeping the currently playing track (by id).
     /// Used to append FM batches without restarting playback.
+    ///
+    /// If the current track is absent from `queue`, it is prepended so the first
+    /// `next()` advances into the new list instead of restarting / skipping oddly.
     pub fn set_queue_keep_current(&mut self, queue: Vec<Track>) {
         if queue.is_empty() {
             return;
         }
-        let current_id = self.queue.get(self.index).map(|t| t.id.clone());
-        self.queue = queue;
-        if let Some(id) = current_id {
-            if let Some(i) = self.queue.iter().position(|t| t.id == id) {
+        let current = self.queue.get(self.index).cloned();
+        if let Some(cur) = current {
+            if let Some(i) = queue.iter().position(|t| t.id == cur.id) {
+                self.queue = queue;
                 self.index = i;
             } else {
-                self.index = self.index.min(self.queue.len().saturating_sub(1));
+                let mut q = Vec::with_capacity(queue.len() + 1);
+                q.push(cur);
+                q.extend(queue);
+                self.queue = q;
+                self.index = 0;
             }
         } else {
-            self.index = self.index.min(self.queue.len().saturating_sub(1));
+            self.queue = queue;
+            self.index = 0;
         }
         // Queue membership changed — rebuild remaining shuffle picks.
         self.rebuild_shuffle_bag();
@@ -275,5 +283,42 @@ mod tests {
         );
         assert_eq!(p.index, after_next);
         assert_eq!(p.shuffle_bag.len(), bag_len);
+    }
+
+    #[test]
+    fn set_queue_keep_current_prepends_missing_track() {
+        let playlist: Vec<Track> = (0..5).map(|i| track(&format!("p{i}"))).collect();
+        let fm: Vec<Track> = (0..3).map(|i| track(&format!("f{i}"))).collect();
+        let mut p = PlayerState::default();
+        p.play_track(playlist[2].clone(), playlist, None);
+        assert_eq!(p.queue[p.index].id, "p2");
+
+        p.set_queue_keep_current(fm);
+        assert_eq!(p.queue[0].id, "p2");
+        assert_eq!(p.index, 0);
+        assert_eq!(p.queue.len(), 4);
+        assert_eq!(p.queue[1].id, "f0");
+
+        p.next();
+        assert_eq!(p.queue[p.index].id, "f0");
+        p.next();
+        assert_eq!(p.queue[p.index].id, "f1");
+    }
+
+    #[test]
+    fn set_queue_keep_current_finds_existing_track() {
+        let tracks: Vec<Track> = (0..3).map(|i| track(&i.to_string())).collect();
+        let mut p = PlayerState::default();
+        p.play_track(tracks[1].clone(), tracks.clone(), None);
+        let extended = vec![
+            track("0"),
+            track("1"),
+            track("2"),
+            track("3"),
+        ];
+        p.set_queue_keep_current(extended);
+        assert_eq!(p.index, 1);
+        assert_eq!(p.queue[p.index].id, "1");
+        assert_eq!(p.queue.len(), 4);
     }
 }

@@ -15,6 +15,7 @@ import {
 } from "../components/Icon";
 import { SyncedLyricLine } from "../components/SyncedLyricLine";
 import { fmGet, fmTrash } from "../lib/api";
+import { ambientCoverUrl } from "../lib/coverUrl";
 import { useWindowFullscreen } from "../lib/useWindowFullscreen";
 import "./FmView.css";
 
@@ -162,22 +163,13 @@ export function FmView({
   }, [loggedIn]);
 
   // Keep FM stage index in sync when the global player advances (ended / bar next).
+  // Do NOT inject a foreign (non-FM) activeTrack into the local list — that made
+  // "next" from another session look like the FM head and required two skips.
   useEffect(() => {
     if (!activeId || !tracks.length) return;
     const i = tracks.findIndex((t) => t.id === activeId);
     if (i >= 0 && i !== index) setIndex(i);
   }, [activeId, tracks, index]);
-
-  // If the player advanced into a track we don't have yet, pull it into the local list.
-  useEffect(() => {
-    if (!activeTrack || !tracks.length) return;
-    if (tracks.some((t) => t.id === activeTrack.id)) return;
-    const merged = mergeUnique(tracks, [activeTrack]);
-    setTracks(merged);
-    tracksRef.current = merged;
-    const i = merged.findIndex((t) => t.id === activeTrack.id);
-    if (i >= 0) setIndex(i);
-  }, [activeTrack, tracks]);
 
   // Prefetch next FM batch while still playing near the end of the local queue.
   useEffect(() => {
@@ -217,7 +209,7 @@ export function FmView({
   const bleed = current
     ? `color-mix(in srgb, var(--accent) 45%, transparent)`
     : undefined;
-  const coverUrl = current?.coverUrl || "";
+  const coverUrl = ambientCoverUrl(current?.coverUrl);
   const isThisPlaying = !!current && activeId === current.id && playing;
   const liked = !!current && likedIds.has(current.id);
 

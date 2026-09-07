@@ -4,6 +4,7 @@ import { TrackRow } from "../components/TrackRow";
 import { SearchField } from "../components/SearchField";
 import { EmptyState } from "../components/EmptyState";
 import { searchSongs } from "../lib/api";
+import { sizedCoverUrl } from "../lib/coverUrl";
 import "./HomeView.css";
 
 interface Props {
@@ -58,7 +59,6 @@ export function HomeView({
   }, [query]);
 
   const searchingMode = query.trim().length > 0;
-  const daily = feed?.daily ?? [];
   const playlists = feed?.playlists ?? [];
 
   return (
@@ -69,8 +69,8 @@ export function HomeView({
           <h1 className="home__title">发现</h1>
           <p className="home__lead">
             {loggedIn
-              ? "每日推荐与精选歌单，点封面打开详情。"
-              : "未登录也可浏览精选歌单与搜索；登录后同步每日推荐。"}
+              ? "精选歌单与搜索，点封面打开详情。"
+              : "未登录也可浏览精选歌单与搜索；登录后可看每日推荐。"}
           </p>
         </div>
         <SearchField value={query} onChange={onQuery} />
@@ -120,7 +120,16 @@ export function HomeView({
                     className="playlist-card playlist-card--btn"
                     onClick={() => onOpenPlaylist(p)}
                   >
-                    <img src={p.coverUrl} alt="" />
+                    <span className="playlist-card__cover">
+                      <img
+                        src={sizedCoverUrl(p.coverUrl, 160)}
+                        alt=""
+                        width={160}
+                        height={160}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </span>
                     <div>
                       <h3>{p.name}</h3>
                       <p>{p.trackCount} 首</p>
@@ -136,45 +145,6 @@ export function HomeView({
                     loggedIn
                       ? "登录后仍为空时，可稍后再试或使用搜索。"
                       : "公开歌单暂时拉不到，可先用顶部搜索，或登录后再试。"
-                  }
-                  actionLabel={loggedIn ? undefined : "扫码登录"}
-                  onAction={loggedIn ? undefined : onLogin}
-                />
-              )
-            )}
-          </section>
-
-          <section
-            className="home__section"
-            aria-label={loggedIn ? "每日推荐" : "热门精选"}
-          >
-            <div className="home__section-head">
-              <h2>{loggedIn ? "每日推荐" : "热门精选"}</h2>
-              <span>{loading ? "加载中…" : `${daily.length} 首`}</span>
-            </div>
-            {daily.length > 0 ? (
-              <div className="track-list" role="list">
-                {daily.map((track, i) => (
-                  <TrackRow
-                    key={track.id}
-                    track={track}
-                    index={i}
-                    active={track.id === activeId}
-                    liked={likedIds.has(track.id)}
-                    canLike={loggedIn}
-                    onPlay={(t) => onPlay(t, daily)}
-                    onToggleLike={onToggleLike}
-                  />
-                ))}
-              </div>
-            ) : (
-              !loading && (
-                <EmptyState
-                  title={loggedIn ? "今日暂无推荐" : "登录后看每日推荐"}
-                  body={
-                    loggedIn
-                      ? "稍后再试，或用顶部搜索找歌。"
-                      : "扫码登录网易云账号后，这里会显示你的每日推荐。"
                   }
                   actionLabel={loggedIn ? undefined : "扫码登录"}
                   onAction={loggedIn ? undefined : onLogin}

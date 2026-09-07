@@ -1,4 +1,5 @@
 import type { Track } from "../lib/types";
+import { sizedCoverUrl } from "../lib/coverUrl";
 import "./CoverArt.css";
 
 interface Props {
@@ -18,14 +19,18 @@ export function CoverArt({ track, size = 56, className = "" }: Props) {
     );
   }
 
+  const src = sizedCoverUrl(track.coverUrl, size);
+
   return (
     <img
       className={`cover ${className}`}
-      src={track.coverUrl}
+      src={src || undefined}
       alt=""
       width={size}
       height={size}
       draggable={false}
+      loading="lazy"
+      decoding="async"
     />
   );
 }

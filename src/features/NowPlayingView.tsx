@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";import type { LyricLine, LyricPayload, PlayerSnapshot, Track } from "../lib/types";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { LyricLine, LyricPayload, PlayerSnapshot, Track } from "../lib/types";
 import type { PulseEngine } from "../lib/usePulseEngine";
 import { getSongLyric } from "../lib/api";
+import { ambientCoverUrl } from "../lib/coverUrl";
 import { useWindowFullscreen } from "../lib/useWindowFullscreen";
 import {
   onWindowDragPointerDown,
@@ -380,7 +382,9 @@ export function NowPlayingView({
         {
           ["--np-accent"]: accent,
           ["--np-bleed"]: `color-mix(in srgb, ${accent} 45%, transparent)`,
-          ["--cover"]: track.coverUrl ? `url(${track.coverUrl})` : "none",
+          ["--cover"]: track.coverUrl
+            ? `url(${ambientCoverUrl(track.coverUrl)})`
+            : "none",
         } as CSSProperties
       }
     >
