@@ -158,7 +158,11 @@ export function NowPlayingView({
   const ripplesRef = useRef<HTMLDivElement | null>(null);
   const rippleSlotRef = useRef(0);
   const playingRef = useRef(snapshot.playing);
+  const onCloseRef = useRef(onClose);
+  const onToggleRef = useRef(onToggle);
   playingRef.current = snapshot.playing;
+  onCloseRef.current = onClose;
+  onToggleRef.current = onToggle;
 
   const setPulseRoot = useCallback(
     (el: HTMLDivElement | null) => {
@@ -257,13 +261,13 @@ export function NowPlayingView({
     if (!open || !track) return;
     const sameTrack = trackIdRef.current === track.id;
     trackIdRef.current = track.id;
+    // Re-open same track: keep cached lyric, skip network flash.
+    if (sameTrack && lyric) return;
     let cancelled = false;
+    setLoadingLyric(true);
     if (!sameTrack) {
-      setLoadingLyric(true);
       setLyricError(null);
       firstScroll.current = true;
-    } else {
-      setLoadingLyric(true);
     }
     void getSongLyric(track.id)
       .then((payload) => {
@@ -283,6 +287,7 @@ export function NowPlayingView({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lyric intentionally omitted
   }, [open, track?.id]);
 
   useEffect(() => {
@@ -303,12 +308,12 @@ export function NowPlayingView({
     focusShell();
     const raf = window.requestAnimationFrame(focusShell);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
       if (e.key === " ") {
         const t = e.target as HTMLElement | null;
         if (t?.tagName === "INPUT") return;
         e.preventDefault();
-        onToggle();
+        onToggleRef.current();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -316,16 +321,17 @@ export function NowPlayingView({
       window.cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, onToggle]);
+  }, [open]);
 
   const rows = useMemo(
     () => mergeTranslation(lyric?.lines ?? [], lyric?.translated ?? []),
     [lyric],
   );
-  const activeIdx = activeLyricIndex(
-    rows.map((r) => ({ timeMs: r.timeMs, text: r.text })),
-    positionMs,
+  const lyricTimeline = useMemo(
+    () => rows.map((r) => ({ timeMs: r.timeMs, text: r.text })),
+    [rows],
   );
+  const activeIdx = activeLyricIndex(lyricTimeline, positionMs);
 
   useEffect(() => {
     if (!open || activeIdx < 0 || userPinned || seeking) return;
@@ -465,8 +471,9 @@ export function NowPlayingView({
                   <CoverArt
                     key={track.id}
                     track={track}
-                    size={480}
+                    size={280}
                     className="nowplaying__cover"
+                    loading="eager"
                   />
               </div>
             </div>
@@ -559,6 +566,48 @@ export function NowPlayingView({
           <span>{formatTime(durationMs)}</span>
         </div>
         <div className="nowplaying__dock-row">
+          <span className="nowplaying__dock-spacer" aria-hidden />
+          <div className="nowplaying__controls">
+            <button
+              type="button"
+              className={`icon-btn ${snapshot.shuffle ? "is-on" : ""}`}
+              aria-label="随机播放"
+              aria-pressed={snapshot.shuffle}
+              onClick={onShuffle}
+            >
+              <IconShuffle size={16} />
+            </button>
+            <button type="button" className="icon-btn" aria-label="上一首" onClick={onPrevious}>
+              <IconPrev size={18} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn--primary"
+              aria-label={snapshot.playing ? "暂停" : "播放"}
+              onClick={onToggle}
+            >
+              {snapshot.playing ? (
+                <IconPause size={18} />
+              ) : (
+                <IconPlay size={18} className="icon-btn__play" />
+              )}
+            </button>
+            <button type="button" className="icon-btn" aria-label="下一首" onClick={onNext}>
+              <IconSkip size={18} />
+            </button>
+            <button
+              type="button"
+              className={`icon-btn ${snapshot.repeat !== "off" ? "is-on" : ""}`}
+              aria-label="循环"
+              onClick={onRepeat}
+            >
+              {snapshot.repeat === "one" ? (
+                <IconRepeatOne size={16} />
+              ) : (
+                <IconRepeat size={16} />
+              )}
+            </button>
+          </div>
           <div
             className={`nowplaying__volume player__volume ${muted || volume === 0 ? "is-muted" : ""} ${volOpen ? "is-open" : ""}`}
             ref={volWrapRef}
@@ -644,48 +693,6 @@ export function NowPlayingView({
               </div>
             ) : null}
           </div>
-          <div className="nowplaying__controls">
-            <button
-              type="button"
-              className={`icon-btn ${snapshot.shuffle ? "is-on" : ""}`}
-              aria-label="随机播放"
-              aria-pressed={snapshot.shuffle}
-              onClick={onShuffle}
-            >
-              <IconShuffle size={16} />
-            </button>
-            <button type="button" className="icon-btn" aria-label="上一首" onClick={onPrevious}>
-              <IconPrev size={18} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn icon-btn--primary"
-              aria-label={snapshot.playing ? "暂停" : "播放"}
-              onClick={onToggle}
-            >
-              {snapshot.playing ? (
-                <IconPause size={18} />
-              ) : (
-                <IconPlay size={18} className="icon-btn__play" />
-              )}
-            </button>
-            <button type="button" className="icon-btn" aria-label="下一首" onClick={onNext}>
-              <IconSkip size={18} />
-            </button>
-            <button
-              type="button"
-              className={`icon-btn ${snapshot.repeat !== "off" ? "is-on" : ""}`}
-              aria-label="循环"
-              onClick={onRepeat}
-            >
-              {snapshot.repeat === "one" ? (
-                <IconRepeatOne size={16} />
-              ) : (
-                <IconRepeat size={16} />
-              )}
-            </button>
-          </div>
-          <span className="nowplaying__dock-spacer" aria-hidden />
         </div>
       </footer>
     </div>

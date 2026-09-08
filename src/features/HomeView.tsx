@@ -227,6 +227,7 @@ export function HomeView({
                       height={160}
                       loading="lazy"
                       decoding="async"
+                      referrerPolicy="no-referrer"
                     />
                   </span>
                   <div>
@@ -262,6 +263,7 @@ export function HomeView({
                         height={160}
                         loading="lazy"
                         decoding="async"
+                      referrerPolicy="no-referrer"
                       />
                     </span>
                     <div>

@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { memo, type MouseEvent } from "react";
 import type { Track } from "../lib/types";
 import { CoverArt } from "./CoverArt";
 import "./TrackRow.css";
@@ -20,7 +20,7 @@ function formatDuration(ms: number) {
   return `${m}:${r.toString().padStart(2, "0")}`;
 }
 
-export function TrackRow({
+function TrackRowInner({
   track,
   index,
   active,
@@ -81,3 +81,5 @@ export function TrackRow({
     </div>
   );
 }
+
+export const TrackRow = memo(TrackRowInner);

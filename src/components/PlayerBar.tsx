@@ -185,7 +185,7 @@ export function PlayerBar({
             disabled={!track}
             aria-label={track ? "打开播放页" : undefined}
           >
-            <CoverArt track={track} size={52} className="player__cover" key={track?.id ?? "empty"} />
+            <CoverArt track={track} size={52} className="player__cover" key={track?.id ?? "empty"} loading="eager" />
             <div className="player__meta">
               {track ? (
                 <>

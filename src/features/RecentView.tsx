@@ -151,6 +151,7 @@ export function RecentView({
                     height={160}
                     loading="lazy"
                     decoding="async"
+                      referrerPolicy="no-referrer"
                   />
                 ) : (
                   <span className="recent__cover-empty" aria-hidden />

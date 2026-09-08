@@ -75,6 +75,7 @@ export function PlaylistDetailView({
             width={140}
             height={140}
             decoding="async"
+                      referrerPolicy="no-referrer"
           />
         ) : (
           <div className="plist__cover plist__cover--empty" />

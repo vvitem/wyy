@@ -653,7 +653,7 @@ html.is-window-tiled .nowplaying__controls .icon-btn--primary {
 
 .nowplaying__line.is-active {
   color: var(--ink);
-  background: color-mix(in srgb, var(--np-accent) 12%, transparent);
+  background: transparent;
   transform: translateX(6px);
   opacity: 1;
   padding: 14px 18px;
@@ -749,12 +749,14 @@ html.is-window-tiled .nowplaying__controls .icon-btn--primary {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
 
 .nowplaying__volume {
+  /* Sit just to the right of the transport cluster */
   justify-self: start;
   width: auto;
+  margin-right: 0;
 }
 
 .nowplaying__dock-spacer {

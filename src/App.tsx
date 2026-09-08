@@ -126,6 +126,7 @@ function App() {
   });
   const [seeking, setSeeking] = useState(false);
   const seekingRef = useRef(false);
+  const positionMsRef = useRef(0);
   const volumeBeforeMute = useRef(0.3);
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
   const likeBusyRef = useRef(false);
@@ -395,6 +396,7 @@ function App() {
       stopAudioElement(el);
       el.src = url;
       setPositionMs(0);
+      positionMsRef.current = 0;
       if (autoplay) {
         void el.play().catch(() => undefined);
       }
@@ -485,6 +487,7 @@ function App() {
         // Skip tiny deltas — cuts App re-renders while scrub UI stays smooth enough
         if (Math.abs(ms - lastShown) < 120) return;
         lastShown = ms;
+        positionMsRef.current = ms;
         setPositionMs(ms);
       });
     };
@@ -500,6 +503,7 @@ function App() {
         const list = queueRef.current;
         if (next?.current) {
           setPositionMs(0);
+      positionMsRef.current = 0;
           setDurationMs(next.current.durationMs || 0);
           setSnapshot(next);
           setRecentSongs(pushRecentSong(next.current));
@@ -508,7 +512,6 @@ function App() {
             if (cached) {
               urlCacheRef.current.delete(next.current.id);
               setAudioUrl(cached);
-              loadAudioUrl(cached, true);
             } else {
               const { snapshot: played, url } = await playTrack(
                 next.current,
@@ -517,7 +520,6 @@ function App() {
               if (gen !== playGenRef.current) return;
               setSnapshot(played);
               setAudioUrl(url.url);
-              loadAudioUrl(url.url, true);
               setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
             }
             prefetchNextUrl(list, next.current.id);
@@ -542,7 +544,7 @@ function App() {
       audio.removeEventListener("durationchange", onMeta);
       audio.removeEventListener("ended", onEnded);
     };
-  }, [audio, loadAudioUrl, prefetchNextUrl]);
+  }, [audio, prefetchNextUrl]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -576,7 +578,6 @@ function App() {
         const playUrl = cached || url.url;
         if (cached) urlCacheRef.current.delete(track.id);
         setAudioUrl(playUrl);
-        loadAudioUrl(playUrl, true);
         setDurationMs(track.durationMs || 0);
         setQueue(list.length ? list : [track]);
         queueRef.current = list.length ? list : [track];
@@ -590,13 +591,14 @@ function App() {
         setToast(e instanceof Error ? e.message : "播放失败");
       }
     },
-    [loadAudioUrl, prefetchNextUrl, refreshQueue, stopAudioElement],
+    [prefetchNextUrl, refreshQueue, stopAudioElement],
   );
 
   const handleSeek = useCallback(
     (ms: number) => {
       if (!audio) return;
       audio.currentTime = Math.max(0, ms / 1000);
+      positionMsRef.current = Math.floor(ms);
       setPositionMs(Math.floor(ms));
     },
     [audio],
@@ -632,6 +634,7 @@ function App() {
     if (gen !== playGenRef.current) return;
     if (next?.current) {
       setPositionMs(0);
+      positionMsRef.current = 0;
       setDurationMs(next.current.durationMs || 0);
       setSnapshot(next);
       setRecentSongs(pushRecentSong(next.current));
@@ -641,13 +644,11 @@ function App() {
         if (cached) {
           urlCacheRef.current.delete(next.current.id);
           setAudioUrl(cached);
-          loadAudioUrl(cached, true);
         } else {
           const { snapshot: played, url } = await playTrack(next.current, list);
           if (gen !== playGenRef.current) return;
           setSnapshot(played);
           setAudioUrl(url.url);
-          loadAudioUrl(url.url, true);
           setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
         }
         prefetchNextUrl(list, next.current.id);
@@ -664,10 +665,10 @@ function App() {
       const n = list[(i + 1) % list.length];
       await handlePlay(n, list);
     }
-  }, [handlePlay, loadAudioUrl, prefetchNextUrl, snapshot.current, stopAudioElement]);
+  }, [handlePlay, prefetchNextUrl, snapshot.current, stopAudioElement]);
 
   const goPrevious = useCallback(async () => {
-    if (positionMs > 3000) {
+    if (positionMsRef.current > 3000) {
       handleSeek(0);
       return;
     }
@@ -677,6 +678,7 @@ function App() {
     if (gen !== playGenRef.current) return;
     if (next?.current) {
       setPositionMs(0);
+      positionMsRef.current = 0;
       setDurationMs(next.current.durationMs || 0);
       setSnapshot(next);
       setRecentSongs(pushRecentSong(next.current));
@@ -686,13 +688,11 @@ function App() {
         if (cached) {
           urlCacheRef.current.delete(next.current.id);
           setAudioUrl(cached);
-          loadAudioUrl(cached, true);
         } else {
           const { snapshot: played, url } = await playTrack(next.current, list);
           if (gen !== playGenRef.current) return;
           setSnapshot(played);
           setAudioUrl(url.url);
-          loadAudioUrl(url.url, true);
           setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
         }
         prefetchNextUrl(list, next.current.id);
@@ -702,7 +702,7 @@ function App() {
         setToast(e instanceof Error ? e.message : "上一首失败");
       }
     }
-  }, [handleSeek, loadAudioUrl, positionMs, prefetchNextUrl, stopAudioElement]);
+  }, [handleSeek, prefetchNextUrl, stopAudioElement]);
 
   const openPlaylist = useCallback(async (p: PlaylistCard) => {
     setRecentPlaylists(pushRecentPlaylist(p));

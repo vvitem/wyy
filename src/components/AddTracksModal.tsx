@@ -217,6 +217,7 @@ export function AddTracksModal({
                       height={40}
                       loading="lazy"
                       decoding="async"
+                      referrerPolicy="no-referrer"
                     />
                   ) : (
                     <span className="add-tr-row__cover add-tr-row__cover--empty" />

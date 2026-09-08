@@ -30,6 +30,7 @@ function CommentItem({ comment }: { comment: SongComment }) {
         alt=""
         width={36}
         height={36}
+        referrerPolicy="no-referrer"
       />
       <div className="comment__body">
         <header className="comment__head">

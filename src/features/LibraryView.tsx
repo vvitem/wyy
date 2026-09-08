@@ -241,6 +241,7 @@ export function LibraryView({
               height={120}
               loading="lazy"
               decoding="async"
+                      referrerPolicy="no-referrer"
             />
             <div>
               <h2>{liked.name}</h2>
@@ -272,6 +273,7 @@ export function LibraryView({
                   height={120}
                   loading="lazy"
                   decoding="async"
+                      referrerPolicy="no-referrer"
                 />
               </span>
               <div>

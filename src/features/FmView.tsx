@@ -483,6 +483,7 @@ export function FmView({
               track={current}
               size={280}
               className="fm__cover"
+              loading="eager"
             />
           </div>
           <h1 className="fm__title">

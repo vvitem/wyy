@@ -10,7 +10,9 @@ pub fn new_jar() -> Arc<Jar> {
 }
 
 /// Pull cookies for music.163.com / interface.music.163.com into our map.
-pub fn sync_jar_into_bag(jar: &Jar, bag: &mut CookieBag) {
+/// Returns true when the bag changed.
+pub fn sync_jar_into_bag(jar: &Jar, bag: &mut CookieBag) -> bool {
+    let mut dirty = false;
     for host in [
         "https://music.163.com/",
         "https://interface.music.163.com/",
@@ -25,11 +27,12 @@ pub fn sync_jar_into_bag(jar: &Jar, bag: &mut CookieBag) {
                     if part.is_empty() {
                         continue;
                     }
-                    bag.merge_set_cookie_line(part);
+                    dirty |= bag.merge_set_cookie_line(part);
                 }
             }
         }
     }
+    dirty
 }
 
 /// Seed the jar from a persisted bag (app restart).

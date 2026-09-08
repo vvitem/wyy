@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IconPlus } from "./Icon";
-import { sizedCoverUrl } from "../lib/coverUrl";
+import { normalizeCoverUrl, sizedCoverUrl } from "../lib/coverUrl";
 import type { PlaylistCard } from "../lib/types";
 import "./Sidebar.css";
 
@@ -150,6 +150,7 @@ export function Sidebar({
                         height={36}
                         loading="lazy"
                         decoding="async"
+                      referrerPolicy="no-referrer"
                       />
                     ) : (
                       <span
@@ -204,10 +205,11 @@ export function AccountDock({
           {profile.avatarUrl ? (
             <img
               className="account-dock__avatar"
-              src={profile.avatarUrl}
+              src={normalizeCoverUrl(profile.avatarUrl)}
               alt=""
               width={40}
               height={40}
+              referrerPolicy="no-referrer"
             />
           ) : (
             <span className="account-dock__avatar account-dock__avatar--empty" />

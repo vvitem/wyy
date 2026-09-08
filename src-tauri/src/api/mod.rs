@@ -61,7 +61,8 @@ impl CookieBag {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| ApiError::Io(e.to_string()))?;
         }
-        let raw = serde_json::to_string_pretty(self).map_err(|e| ApiError::Parse(e.to_string()))?;
+        // Compact JSON — hot path (weapi) used to pretty-print on every request.
+        let raw = serde_json::to_string(self).map_err(|e| ApiError::Parse(e.to_string()))?;
         std::fs::write(path, raw).map_err(|e| ApiError::Io(e.to_string()))
     }
 
@@ -91,43 +92,49 @@ impl CookieBag {
             .unwrap_or_default()
     }
 
-    pub fn merge_set_cookie_line(&mut self, line: &str) {
+    pub fn merge_set_cookie_line(&mut self, line: &str) -> bool {
         let Some(pair) = line.split(';').next() else {
-            return;
+            return false;
         };
         let pair = pair.trim();
         if pair.is_empty() {
-            return;
+            return false;
         }
         if let Some((k, v)) = pair.split_once('=') {
             let k = k.trim();
             let v = v.trim().trim_matches('"');
             if k.is_empty() {
-                return;
+                return false;
             }
             // Expiry / delete
             if v.is_empty() {
-                self.cookies.remove(k);
-            } else {
-                self.cookies.insert(k.to_string(), v.to_string());
+                return self.cookies.remove(k).is_some();
             }
+            return match self.cookies.insert(k.to_string(), v.to_string()) {
+                Some(old) => old != v,
+                None => true,
+            };
         }
+        false
     }
 
-    pub fn merge_from_headers(&mut self, headers: &HeaderMap) {
+    pub fn merge_from_headers(&mut self, headers: &HeaderMap) -> bool {
+        let mut dirty = false;
         // Prefer get_all; also try raw "set-cookie" for case variants.
         for value in headers.get_all(reqwest::header::SET_COOKIE) {
             if let Ok(s) = value.to_str() {
-                self.merge_set_cookie_line(s);
+                dirty |= self.merge_set_cookie_line(s);
             } else {
                 // MUSIC_U is ASCII; if to_str fails, still try lossy bytes
                 let lossy = String::from_utf8_lossy(value.as_bytes());
-                self.merge_set_cookie_line(&lossy);
+                dirty |= self.merge_set_cookie_line(&lossy);
             }
         }
+        dirty
     }
 
-    pub fn merge_cookie_string(&mut self, cookie: &str) {
+    pub fn merge_cookie_string(&mut self, cookie: &str) -> bool {
+        let mut dirty = false;
         for part in cookie.split(';') {
             let part = part.trim();
             if part.contains('=')
@@ -139,9 +146,10 @@ impl CookieBag {
                 && !part.eq_ignore_ascii_case("httponly")
                 && !part.eq_ignore_ascii_case("secure")
             {
-                self.merge_set_cookie_line(part);
+                dirty |= self.merge_set_cookie_line(part);
             }
         }
+        dirty
     }
 
     pub fn is_logged_in(&self) -> bool {
@@ -163,6 +171,7 @@ pub struct NeteaseClient {
     jar: Arc<Jar>,
     cookies: CookieBag,
     cookie_path: PathBuf,
+    cookies_dirty: bool,
 }
 
 impl NeteaseClient {
@@ -182,6 +191,7 @@ impl NeteaseClient {
             jar,
             cookies,
             cookie_path,
+            cookies_dirty: false,
         }
     }
 
@@ -191,6 +201,18 @@ impl NeteaseClient {
 
     pub fn save_cookies(&self) -> Result<(), ApiError> {
         self.cookies.save(&self.cookie_path)
+    }
+
+    fn mark_cookies_dirty(&mut self) {
+        self.cookies_dirty = true;
+    }
+
+    fn flush_cookies_if_dirty(&mut self) {
+        if !self.cookies_dirty {
+            return;
+        }
+        let _ = self.save_cookies();
+        self.cookies_dirty = false;
     }
 
     pub fn clear_session(&mut self) -> Result<(), ApiError> {
@@ -205,6 +227,7 @@ impl NeteaseClient {
             .build()
             .expect("http client");
         self.http = http;
+        self.cookies_dirty = false;
         self.save_cookies()
     }
 
@@ -255,12 +278,14 @@ impl NeteaseClient {
             self.cookies.names()
         );
         let _ = self.save_cookies();
+        self.cookies_dirty = false;
         Ok(())
     }
 
     fn persist_from_jar(&mut self) {
-        sync_jar_into_bag(&self.jar, &mut self.cookies);
-        let _ = self.save_cookies();
+        if sync_jar_into_bag(&self.jar, &mut self.cookies) {
+            self.mark_cookies_dirty();
+        }
     }
 
     fn base_headers(&self) -> HeaderMap {
@@ -309,7 +334,9 @@ impl NeteaseClient {
             .map_err(|e| ApiError::Network(e.to_string()))?;
 
         let set_cookie_count = res.headers().get_all(reqwest::header::SET_COOKIE).iter().count();
-        self.cookies.merge_from_headers(res.headers());
+        if self.cookies.merge_from_headers(res.headers()) {
+            self.mark_cookies_dirty();
+        }
         self.persist_from_jar();
 
         let json: Value = res
@@ -318,7 +345,9 @@ impl NeteaseClient {
             .map_err(|e| ApiError::Parse(e.to_string()))?;
 
         if let Some(cookie) = json.get("cookie").and_then(|c| c.as_str()) {
-            self.cookies.merge_cookie_string(cookie);
+            if self.cookies.merge_cookie_string(cookie) {
+                self.mark_cookies_dirty();
+            }
             // Also feed jar so subsequent requests carry them
             if let Ok(u) = reqwest::Url::parse("https://music.163.com/") {
                 for part in cookie.split(';') {
@@ -341,7 +370,7 @@ impl NeteaseClient {
             self.cookies.names()
         );
 
-        let _ = self.save_cookies();
+        self.flush_cookies_if_dirty();
         Ok(json)
     }
 
@@ -358,17 +387,21 @@ impl NeteaseClient {
             .send()
             .await
             .map_err(|e| ApiError::Network(e.to_string()))?;
-        self.cookies.merge_from_headers(res.headers());
+        if self.cookies.merge_from_headers(res.headers()) {
+            self.mark_cookies_dirty();
+        }
         self.persist_from_jar();
         let json: Value = res
             .json()
             .await
             .map_err(|e| ApiError::Parse(e.to_string()))?;
         if let Some(cookie) = json.get("cookie").and_then(|c| c.as_str()) {
-            self.cookies.merge_cookie_string(cookie);
+            if self.cookies.merge_cookie_string(cookie) {
+                self.mark_cookies_dirty();
+            }
         }
         self.persist_from_jar();
-        let _ = self.save_cookies();
+        self.flush_cookies_if_dirty();
         Ok(json)
     }
 
@@ -472,11 +505,12 @@ impl NeteaseClient {
                 .and_then(|v| v.as_str())
                 .unwrap_or("网易云用户")
                 .to_string(),
-            avatar_url: profile
-                .get("avatarUrl")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
+            avatar_url: normalize_cover_url(
+                profile
+                    .get("avatarUrl")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+            ),
         }))
     }
 
@@ -602,12 +636,12 @@ impl NeteaseClient {
                 .and_then(|v| v.as_str())
                 .unwrap_or("歌单")
                 .to_string(),
-            cover_url: pl
-                .get("coverImgUrl")
-                .or_else(|| pl.get("picUrl"))
-                .and_then(|u| u.as_str())
-                .unwrap_or("")
-                .to_string(),
+            cover_url: normalize_cover_url(
+                pl.get("coverImgUrl")
+                    .or_else(|| pl.get("picUrl"))
+                    .and_then(|u| u.as_str())
+                    .unwrap_or(""),
+            ),
             track_count: pl
                 .get("trackCount")
                 .and_then(|c| c.as_u64())
@@ -757,11 +791,11 @@ impl NeteaseClient {
                         Some(PlaylistCard {
                             id: p.get("id")?.as_i64()?.to_string(),
                             name: p.get("name")?.as_str()?.to_string(),
-                            cover_url: p
-                                .get("coverImgUrl")
-                                .and_then(|u| u.as_str())
-                                .unwrap_or("")
-                                .to_string(),
+                            cover_url: normalize_cover_url(
+                                p.get("coverImgUrl")
+                                    .and_then(|u| u.as_str())
+                                    .unwrap_or(""),
+                            ),
                             track_count: p
                                 .get("trackCount")
                                 .and_then(|c| c.as_u64())
@@ -1395,11 +1429,12 @@ fn parse_comment(v: &Value, is_hot: bool) -> Option<SongComment> {
             .and_then(|n| n.as_str())
             .unwrap_or("网易云用户")
             .to_string(),
-        avatar_url: user
-            .get("avatarUrl")
-            .and_then(|a| a.as_str())
-            .unwrap_or("")
-            .to_string(),
+        avatar_url: normalize_cover_url(
+            user
+                .get("avatarUrl")
+                .and_then(|a| a.as_str())
+                .unwrap_or(""),
+        ),
         is_hot,
     })
 }
@@ -1412,12 +1447,12 @@ fn parse_playlist_card(p: &Value) -> Option<PlaylistCard> {
             .and_then(|n| n.as_str())
             .unwrap_or("歌单")
             .to_string(),
-        cover_url: p
-            .get("picUrl")
-            .or_else(|| p.get("coverImgUrl"))
-            .and_then(|u| u.as_str())
-            .unwrap_or("")
-            .to_string(),
+        cover_url: normalize_cover_url(
+            p.get("picUrl")
+                .or_else(|| p.get("coverImgUrl"))
+                .and_then(|u| u.as_str())
+                .unwrap_or(""),
+        ),
         track_count: p
             .get("trackCount")
             .and_then(|c| c.as_u64())
@@ -1498,6 +1533,20 @@ fn parse_top_playlists(json: &Value) -> Vec<PlaylistCard> {
     list.iter().filter_map(parse_playlist_card).collect()
 }
 
+fn normalize_cover_url(url: &str) -> String {
+    let t = url.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    if let Some(rest) = t.strip_prefix("//") {
+        return format!("https://{rest}");
+    }
+    if let Some(rest) = t.strip_prefix("http://") {
+        return format!("https://{rest}");
+    }
+    t.to_string()
+}
+
 fn parse_song_value(v: &Value) -> Option<Track> {
     let id = v.get("id")?.as_i64()?.to_string();
     let name = v.get("name")?.as_str()?.to_string();
@@ -1518,13 +1567,13 @@ fn parse_song_value(v: &Value) -> Option<Track> {
         .and_then(|n| n.as_str())
         .unwrap_or("")
         .to_string();
-    let cover_url = v
-        .get("al")
-        .or_else(|| v.get("album"))
-        .and_then(|a| a.get("picUrl"))
-        .and_then(|u| u.as_str())
-        .unwrap_or("")
-        .to_string();
+    let cover_url = normalize_cover_url(
+        v.get("al")
+            .or_else(|| v.get("album"))
+            .and_then(|a| a.get("picUrl"))
+            .and_then(|u| u.as_str())
+            .unwrap_or(""),
+    );
     let duration_ms = v
         .get("dt")
         .or_else(|| v.get("duration"))
