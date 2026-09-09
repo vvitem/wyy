@@ -33,7 +33,7 @@ jobs:
       - name: Add Vitest dependency
         run: pnpm add -D vitest
 
-      - name: Add test scripts and Quality gate
+      - name: Add test script
         shell: bash
         run: |
           node <<'NODE'
@@ -43,17 +43,6 @@ jobs:
           pkg.scripts.check = "pnpm typecheck && pnpm test && pnpm check:rust:fmt && pnpm check:rust:clippy && pnpm test:rust";
           fs.writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
           NODE
-
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path(".github/workflows/quality.yml")
-          text = path.read_text()
-          anchor = '''      - name: Typecheck\n        run: pnpm typecheck\n\n      - name: Build frontend\n'''
-          replacement = '''      - name: Typecheck\n        run: pnpm typecheck\n\n      - name: Test frontend\n        run: pnpm test\n\n      - name: Build frontend\n'''
-          if text.count(anchor) != 1:
-              raise SystemExit("Quality frontend anchor mismatch")
-          path.write_text(text.replace(anchor, replacement, 1))
-          PY
 
       - name: Add regression tests
         shell: bash
@@ -184,7 +173,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json pnpm-lock.yaml .github/workflows/quality.yml src/lib/coverUrl.test.ts src/lib/recentStore.test.ts
+          git add package.json pnpm-lock.yaml src/lib/coverUrl.test.ts src/lib/recentStore.test.ts
           git diff --cached --check
           git commit -m "test: add frontend regression foundation"
           git push origin HEAD:refactor/v0.3-maintenance
