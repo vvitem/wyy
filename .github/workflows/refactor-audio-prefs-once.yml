@@ -23,61 +23,46 @@ jobs:
         shell: python
         run: |
           from pathlib import Path
+          import re
 
           path = Path("src/App.tsx")
           text = path.read_text()
 
           import_old = 'import { usePulseEngine } from "./lib/usePulseEngine";\n'
           import_new = import_old + 'import { useAudioPreferences } from "./lib/useAudioPreferences";\n'
+          if text.count(import_old) != 1:
+              raise SystemExit("audio import anchor is not unique")
+          text = text.replace(import_old, import_new, 1)
 
-          state_old = '''  const [volume, setVolume] = useState(() => {
-            try {
-              const raw = localStorage.getItem("wyyyy.volume");
-              // Fresh install: getItem is null → Number(null) === 0, must not treat as mute.
-              if (raw === null || raw === "") return 0.3;
-              const v = Number(raw);
-              return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
-            } catch {
-              return 0.3;
-            }
-          });
-          const [muted, setMuted] = useState(() => {
-            try {
-              const raw = localStorage.getItem("wyyyy.muted");
-              if (raw === null) return false;
-              return raw === "1";
-            } catch {
-              return false;
-            }
-          });
-          '''
-          state_new = '''  const { volume, setVolume, muted, setMuted, volumeBeforeMute } =
-            useAudioPreferences();
-          '''
+          state_pattern = re.compile(
+              r'  const \[volume, setVolume\] = useState\(\(\) => \{.*?'
+              r'  const \[seeking, setSeeking\] = useState\(false\);',
+              re.S,
+          )
+          state_new = (
+              '  const { volume, setVolume, muted, setMuted, volumeBeforeMute } =\n'
+              '    useAudioPreferences();\n'
+              '  const [seeking, setSeeking] = useState(false);'
+          )
+          text, count = state_pattern.subn(state_new, text, count=1)
+          if count != 1:
+              raise SystemExit(f"expected one volume/mute state section, found {count}")
 
-          persist_old = '''  useEffect(() => {
-            try {
-              localStorage.setItem("wyyyy.volume", String(volume));
-              localStorage.setItem("wyyyy.muted", muted ? "1" : "0");
-            } catch {
-              /* ignore */
-            }
-          }, [volume, muted]);
+          mute_ref = '  const volumeBeforeMute = useRef(0.3);\n'
+          if text.count(mute_ref) != 1:
+              raise SystemExit("mute-volume ref anchor is not unique")
+          text = text.replace(mute_ref, '', 1)
 
-          '''
-
-          replacements = [
-              (import_old, import_new, "audio preferences import"),
-              (state_old, state_new, "volume state"),
-              ("  const volumeBeforeMute = useRef(0.3);\n", "", "mute volume ref"),
-              (persist_old, "", "preference persistence effect"),
-          ]
-
-          for old, new, label in replacements:
-              count = text.count(old)
-              if count != 1:
-                  raise SystemExit(f"expected exactly one {label} block, found {count}")
-              text = text.replace(old, new, 1)
+          persist_pattern = re.compile(
+              r'  useEffect\(\(\) => \{\n'
+              r'    try \{\n'
+              r'      localStorage\.setItem\("wyyyy\.volume".*?'
+              r'  \}, \[volume, muted\]\);\n\n',
+              re.S,
+          )
+          text, count = persist_pattern.subn('', text, count=1)
+          if count != 1:
+              raise SystemExit(f"expected one preference persistence effect, found {count}")
 
           path.write_text(text)
 
