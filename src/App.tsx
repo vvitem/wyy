@@ -61,6 +61,7 @@ import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
 import { useAudioPreferences } from "./lib/useAudioPreferences";
 import { useAudioElement } from "./lib/useAudioElement";
+import { useAudioTimeline } from "./lib/useAudioTimeline";
 import { usePlayUrlCache } from "./lib/usePlayUrlCache";
 import { useQrLogin } from "./lib/useQrLogin";
 import "./App.css";
@@ -315,77 +316,55 @@ function App() {
     [prefetchNextUrl, snapshot.current?.id],
   );
 
-  useEffect(() => {
-    if (!audio) return;
-    let raf = 0;
-    let lastShown = -1;
-    const onTime = () => {
-      if (seekingRef.current) return;
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const ms = Math.floor(audio.currentTime * 1000);
-        // Skip tiny deltas — cuts App re-renders while scrub UI stays smooth enough
-        if (Math.abs(ms - lastShown) < 120) return;
-        lastShown = ms;
-        positionMsRef.current = ms;
-        setPositionMs(ms);
-      });
-    };
-    const onMeta = () => {
-      const d = Math.floor(audio.duration * 1000);
-      if (Number.isFinite(d) && d > 0) setDurationMs(d);
-    };
-    const onEnded = () => {
-      void (async () => {
-        const gen = ++playGenRef.current;
-        const next = await playerNext();
-        if (gen !== playGenRef.current) return;
-        const list = queueRef.current;
-        if (next?.current) {
-          setPositionMs(0);
-      positionMsRef.current = 0;
-          setDurationMs(next.current.durationMs || 0);
-          setSnapshot(next);
-          setRecentSongs(pushRecentSong(next.current));
-          try {
-            const cached = urlCacheRef.current.get(next.current.id);
-            if (cached) {
-              urlCacheRef.current.delete(next.current.id);
-              setAudioUrl(cached);
-            } else {
-              const { snapshot: played, url } = await playTrack(
-                next.current,
-                list,
-              );
-              if (gen !== playGenRef.current) return;
-              setSnapshot(played);
-              setAudioUrl(url.url);
-              setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
-            }
-            prefetchNextUrl(list, next.current.id);
-          } catch (e) {
+  const handleAudioEnded = useCallback(() => {
+    void (async () => {
+      const gen = ++playGenRef.current;
+      const next = await playerNext();
+      if (gen !== playGenRef.current) return;
+      const list = queueRef.current;
+      if (next?.current) {
+        setPositionMs(0);
+        positionMsRef.current = 0;
+        setDurationMs(next.current.durationMs || 0);
+        setSnapshot(next);
+        setRecentSongs(pushRecentSong(next.current));
+        try {
+          const cached = urlCacheRef.current.get(next.current.id);
+          if (cached) {
+            urlCacheRef.current.delete(next.current.id);
+            setAudioUrl(cached);
+          } else {
+            const { snapshot: played, url } = await playTrack(
+              next.current,
+              list,
+            );
             if (gen !== playGenRef.current) return;
-            setToast(e instanceof Error ? e.message : "下一首失败");
-            setSnapshot((s) => ({ ...s, playing: false }));
+            setSnapshot(played);
+            setAudioUrl(url.url);
+            setDurationMs(
+              played.current?.durationMs || next.current.durationMs || 0,
+            );
           }
-        } else {
-          setSnapshot((s) => ({ ...s, playing: false }));
+          prefetchNextUrl(list, next.current.id);
+        } catch (error) {
+          if (gen !== playGenRef.current) return;
+          setToast(error instanceof Error ? error.message : "下一首失败");
+          setSnapshot((current) => ({ ...current, playing: false }));
         }
-      })();
-    };
-    audio.addEventListener("timeupdate", onTime);
-    audio.addEventListener("loadedmetadata", onMeta);
-    audio.addEventListener("durationchange", onMeta);
-    audio.addEventListener("ended", onEnded);
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      audio.removeEventListener("timeupdate", onTime);
-      audio.removeEventListener("loadedmetadata", onMeta);
-      audio.removeEventListener("durationchange", onMeta);
-      audio.removeEventListener("ended", onEnded);
-    };
-  }, [audio, prefetchNextUrl]);
+      } else {
+        setSnapshot((current) => ({ ...current, playing: false }));
+      }
+    })();
+  }, [prefetchNextUrl]);
+
+  useAudioTimeline({
+    audio,
+    seekingRef,
+    positionMsRef,
+    onPositionMs: setPositionMs,
+    onDurationMs: setDurationMs,
+    onEnded: handleAudioEnded,
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
