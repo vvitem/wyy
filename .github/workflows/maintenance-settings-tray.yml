@@ -40,6 +40,7 @@ jobs:
         run: |
           pnpm add @tauri-apps/plugin-store@^2
           cargo add --manifest-path src-tauri/Cargo.toml tauri-plugin-store@2
+          cargo add --manifest-path src-tauri/Cargo.toml tauri@2 --features macos-private-api,tray-icon
 
       - name: Wire settings and tray into the app
         shell: bash
