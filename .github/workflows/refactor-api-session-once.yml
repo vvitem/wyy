@@ -1,0 +1,70 @@
+name: API Session Refactor Once
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+
+permissions:
+  contents: write
+
+jobs:
+  refactor:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Extract session state from API module
+        shell: python
+        run: |
+          from pathlib import Path
+
+          path = Path("src-tauri/src/api/mod.rs")
+          text = path.read_text()
+
+          module_anchor = "mod jar;\n"
+          if text.count(module_anchor) != 1:
+              raise SystemExit("jar module anchor is not unique")
+          text = text.replace(module_anchor, module_anchor + "mod session;\n", 1)
+
+          jar_import = "use jar::{new_jar, seed_jar_from_bag, sync_jar_into_bag};\n"
+          if text.count(jar_import) != 1:
+              raise SystemExit("jar import anchor is not unique")
+          text = text.replace(jar_import, jar_import + "use session::CookieBag;\n", 1)
+
+          hash_map_import = "use std::collections::HashMap;\n"
+          if text.count(hash_map_import) != 1:
+              raise SystemExit("HashMap import anchor is not unique")
+          text = text.replace(hash_map_import, "", 1)
+
+          path_import = "use std::path::{Path, PathBuf};"
+          if text.count(path_import) != 1:
+              raise SystemExit("Path import anchor is not unique")
+          text = text.replace(path_import, "use std::path::PathBuf;", 1)
+
+          block_start_marker = "#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]\npub struct CookieBag"
+          block_end_marker = "pub struct NeteaseClient {"
+          if text.count(block_start_marker) != 1 or text.count(block_end_marker) != 1:
+              raise SystemExit("CookieBag block anchors are not unique")
+          block_start = text.index(block_start_marker)
+          block_end = text.index(block_end_marker, block_start)
+          text = text[:block_start] + text[block_end:]
+
+          path.write_text(text)
+
+      - name: Format Rust
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
+
+      - name: Commit refactor
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src-tauri/src/api
+          git commit -m "refactor(api): move cookie state into session module"
+          git push origin HEAD:refactor/v0.3-maintenance
