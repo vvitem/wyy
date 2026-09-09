@@ -20,18 +20,18 @@ fn emit_playback_action<R: Runtime>(app: &AppHandle<R>, action: &str) {
     }
 }
 
+fn emit_open_mini_player<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.emit("desktop://open-mini-player", ());
+    }
+}
+
 pub fn setup_tray<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "tray-show", "显示主窗口", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "tray-toggle", "播放 / 暂停", true, None::<&str>)?;
     let previous = MenuItem::with_id(app, "tray-previous", "上一首", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "tray-next", "下一首", true, None::<&str>)?;
-    let mini = MenuItem::with_id(
-        app,
-        "tray-mini",
-        "迷你播放器（即将支持）",
-        false,
-        None::<&str>,
-    )?;
+    let mini = MenuItem::with_id(app, "tray-mini", "迷你播放器", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "tray-quit", "退出 WYYYY", true, None::<&str>)?;
     let menu = Menu::with_items(
@@ -57,6 +57,8 @@ pub fn setup_tray<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
                 emit_playback_action(app, "previous");
             } else if event.id() == "tray-next" {
                 emit_playback_action(app, "next");
+            } else if event.id() == "tray-mini" {
+                emit_open_mini_player(app);
             } else if event.id() == "tray-quit" {
                 app.exit(0);
             }
