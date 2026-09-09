@@ -1,11 +1,13 @@
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 4;
 
 export type CloseBehavior = "tray" | "quit";
 export type UpdateChannel = "stable" | "beta";
 export type GrayFailureBehavior = "skip" | "stop";
+export type UnblockMode = "auto" | "fixed";
+export type UnblockSource = "pyncmd" | "kugou" | "kuwo" | "custom";
 
 export type AppSettings = {
-  version: 3;
+  version: 4;
   general: {
     trayEnabled: boolean;
     closeBehavior: CloseBehavior;
@@ -36,7 +38,9 @@ export type AppSettings = {
   unblock: {
     enabled: boolean;
     highConfidenceOnly: boolean;
-    sourcePriority: string[];
+    mode: UnblockMode;
+    fixedSource: UnblockSource;
+    sourcePriority: UnblockSource[];
     customResolverEndpoint: string;
     failureBehavior: GrayFailureBehavior;
   };
@@ -74,7 +78,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   unblock: {
     enabled: true,
     highConfidenceOnly: true,
-    sourcePriority: ["pyncmd", "kugou", "kuwo", "custom"],
+    mode: "auto",
+    fixedSource: "pyncmd",
+    // Kuwo is opt-in in auto mode: its upstream increasingly returns a
+    // spoken "open in Kuwo app" placeholder instead of the actual song.
+    sourcePriority: ["pyncmd", "kugou", "custom"],
     customResolverEndpoint: "",
     failureBehavior: "skip",
   },
@@ -96,15 +104,19 @@ function text(value: unknown, fallback: string) {
   return typeof value === "string" ? value.trim() : fallback;
 }
 
-function sourcePriorityForVersion(root: UnknownRecord, unblock: UnknownRecord) {
+function isUnblockSource(value: unknown): value is UnblockSource {
+  return value === "pyncmd" || value === "kugou" || value === "kuwo" || value === "custom";
+}
+
+function sourcePriorityForVersion(root: UnknownRecord, unblock: UnknownRecord): UnblockSource[] {
   const incomingVersion =
     typeof root.version === "number" && Number.isFinite(root.version)
       ? root.version
       : 0;
   const incoming = Array.isArray(unblock.sourcePriority)
-    ? unblock.sourcePriority.filter(
-        (item): item is string => typeof item === "string" && !!item.trim(),
-      )
+    ? unblock.sourcePriority
+        .map((item) => (typeof item === "string" ? item.trim().toLowerCase() : ""))
+        .filter(isUnblockSource)
     : [];
 
   // v1/v2 shipped with ["official", "custom"]. Official is no longer a
@@ -113,9 +125,20 @@ function sourcePriorityForVersion(root: UnknownRecord, unblock: UnknownRecord) {
   // source lists instead of rewriting user intent.
   if (
     incomingVersion < 3 &&
-    incoming.length === 2 &&
-    incoming[0]?.toLowerCase() === "official" &&
-    incoming[1]?.toLowerCase() === "custom"
+    Array.isArray(unblock.sourcePriority) &&
+    unblock.sourcePriority.length === 2 &&
+    String(unblock.sourcePriority[0]).toLowerCase() === "official" &&
+    String(unblock.sourcePriority[1]).toLowerCase() === "custom"
+  ) {
+    return [...DEFAULT_SETTINGS.unblock.sourcePriority];
+  }
+
+  // v3 exposed Kuwo in the default automatic chain. Upstream now frequently
+  // serves a spoken mobile-app placeholder, so migrate only that exact old
+  // default to the safer auto chain while preserving user-customized lists.
+  if (
+    incomingVersion < 4 &&
+    incoming.join(",") === "pyncmd,kugou,kuwo,custom"
   ) {
     return [...DEFAULT_SETTINGS.unblock.sourcePriority];
   }
@@ -146,6 +169,10 @@ export function migrateAppSettings(value: unknown): AppSettings {
   const failureBehavior: GrayFailureBehavior =
     rawFailureBehavior === "stop" ? "stop" : "skip";
   const sourcePriority = sourcePriorityForVersion(root, unblock);
+  const mode: UnblockMode = unblock.mode === "fixed" ? "fixed" : "auto";
+  const fixedSource: UnblockSource = isUnblockSource(unblock.fixedSource)
+    ? unblock.fixedSource
+    : DEFAULT_SETTINGS.unblock.fixedSource;
 
   return {
     version: SETTINGS_VERSION,
@@ -203,6 +230,8 @@ export function migrateAppSettings(value: unknown): AppSettings {
         unblock.highConfidenceOnly,
         DEFAULT_SETTINGS.unblock.highConfidenceOnly,
       ),
+      mode,
+      fixedSource,
       sourcePriority,
       customResolverEndpoint: text(
         unblock.customResolverEndpoint,

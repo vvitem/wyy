@@ -219,6 +219,68 @@
   font-size: var(--text-xs);
 }
 
+.settings-source-block {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.settings-source-block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: var(--text-sm);
+}
+
+.settings-source-block__head span {
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.settings-source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-source-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.settings-source-option > div {
+  min-width: 0;
+}
+
+.settings-source-option strong,
+.settings-source-option small {
+  display: block;
+}
+
+.settings-source-option strong {
+  font-size: var(--text-sm);
+}
+
+.settings-source-option small {
+  margin-top: 3px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.settings-source-warning {
+  margin: 10px 0 0;
+  color: var(--warning);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
 .settings-fields {
   display: grid;
   gap: 12px;
@@ -318,7 +380,8 @@
 }
 
 @media (max-width: 620px) {
-  .settings-shortcuts {
+  .settings-shortcuts,
+  .settings-source-grid {
     grid-template-columns: 1fr;
   }
 }

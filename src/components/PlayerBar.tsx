@@ -185,7 +185,14 @@ export function PlayerBar({
             disabled={!track}
             aria-label={track ? "打开播放页" : undefined}
           >
-            <CoverArt track={track} size={52} className="player__cover" key={track?.id ?? "empty"} loading="eager" />
+            <span className="player__cover-wrap">
+              <CoverArt track={track} size={52} className="player__cover" key={track?.id ?? "empty"} loading="eager" />
+              {snapshot.via === "unblock" ? (
+                <span className="player__via-badge" title="灰歌已解锁" aria-label="灰歌已解锁">
+                  解
+                </span>
+              ) : null}
+            </span>
             <div className="player__meta">
               {track ? (
                 <>
@@ -195,9 +202,6 @@ export function PlayerBar({
               ) : (
                 <p className="player__title player__title--muted">尚未播放</p>
               )}
-              {snapshot.via === "unblock" ? (
-                <span className="player__via">灰歌已解锁</span>
-              ) : null}
             </div>
           </button>
         </div>

@@ -155,8 +155,34 @@
   cursor: default;
 }
 
+.player__cover-wrap {
+  position: relative;
+  display: block;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+}
+
 .player__cover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.player__via-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--warning);
+  color: #111;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .player__meta {
@@ -183,17 +209,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.player__via {
-  display: inline-block;
-  margin-top: 4px;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--warning) 18%, transparent);
-  color: var(--warning);
-  font-size: 0.65rem;
-  font-weight: 600;
 }
 
 .player__transport {

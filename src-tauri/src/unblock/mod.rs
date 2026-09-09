@@ -25,6 +25,14 @@ const PROVIDER_FAILURE_THRESHOLD: u8 = 3;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
+pub enum SourceMode {
+    #[default]
+    Auto,
+    Fixed,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum FailureBehavior {
     #[default]
     Skip,
@@ -38,6 +46,10 @@ pub struct UnblockConfig {
     pub enabled: bool,
     #[serde(default = "default_true")]
     pub high_confidence_only: bool,
+    #[serde(default)]
+    pub mode: SourceMode,
+    #[serde(default = "default_fixed_source")]
+    pub fixed_source: String,
     #[serde(default = "default_sources")]
     pub source_priority: Vec<String>,
     #[serde(default)]
@@ -51,12 +63,13 @@ fn default_true() -> bool {
 }
 
 fn default_sources() -> Vec<String> {
-    vec![
-        "pyncmd".into(),
-        "kugou".into(),
-        "kuwo".into(),
-        "custom".into(),
-    ]
+    // Kuwo is intentionally opt-in for automatic fallback because its current
+    // convert_url endpoint may return a spoken mobile-app placeholder.
+    vec!["pyncmd".into(), "kugou".into(), "custom".into()]
+}
+
+fn default_fixed_source() -> String {
+    "pyncmd".into()
 }
 
 impl Default for UnblockConfig {
@@ -64,6 +77,8 @@ impl Default for UnblockConfig {
         Self {
             enabled: true,
             high_confidence_only: true,
+            mode: SourceMode::Auto,
+            fixed_source: default_fixed_source(),
             source_priority: default_sources(),
             custom_resolver_endpoint: String::new(),
             failure_behavior: FailureBehavior::Skip,
@@ -115,6 +130,7 @@ impl Default for UnblockRuntime {
 impl UnblockRuntime {
     pub async fn set_config(&self, mut config: UnblockConfig) {
         config.source_priority = normalize_source_priority(config.source_priority);
+        config.fixed_source = normalize_fixed_source(&config.fixed_source);
         *self.config.write().await = config;
         self.cache.lock().await.clear();
         self.health.lock().await.clear();
@@ -176,6 +192,15 @@ impl UnblockRuntime {
             state.failures = 0;
             state.retry_at = Some(Instant::now() + PROVIDER_COOLDOWN);
         }
+    }
+}
+
+fn normalize_fixed_source(source: &str) -> String {
+    let source = source.trim().to_ascii_lowercase();
+    if matches!(source.as_str(), "pyncmd" | "kugou" | "kuwo" | "custom") {
+        source
+    } else {
+        default_fixed_source()
     }
 }
 
@@ -271,7 +296,7 @@ fn accepted_candidate(
     }
     let score = candidate_score(track, name, artists, album, duration_ms);
     let threshold = if high_confidence_only { 0.90 } else { 0.75 };
-    (score >= threshold).then_some(score)
+    (score + 1e-9 >= threshold).then_some(score)
 }
 
 fn string_value(value: Option<&Value>) -> String {
@@ -604,6 +629,13 @@ async fn resolve_kuwo(
         .text()
         .await
         .map_err(|error| format!("酷我播放地址响应无法读取：{error}"))?;
+    let body_lower = body.to_ascii_lowercase();
+    if body.contains("酷我")
+        && body.contains("播放")
+        && (body_lower.contains("app") || body.contains("手机"))
+    {
+        return Ok(None);
+    }
     let Some(raw_url) = first_http_url(&body) else {
         return Ok(None);
     };
@@ -756,7 +788,12 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
         };
     }
 
-    for source in &config.source_priority {
+    let sources = match config.mode {
+        SourceMode::Auto => config.source_priority.clone(),
+        SourceMode::Fixed => vec![normalize_fixed_source(&config.fixed_source)],
+    };
+
+    for source in &sources {
         if !runtime.provider_ready(source).await {
             continue;
         }
@@ -790,7 +827,11 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
     }
 
     runtime.remember(track.id.clone(), CacheValue::Miss).await;
-    Err("当前歌曲暂无可用回退音源".into())
+    if config.mode == SourceMode::Fixed {
+        Err(format!("指定音源 {} 暂无可用播放地址", config.fixed_source))
+    } else {
+        Err("当前歌曲暂无可用回退音源".into())
+    }
 }
 
 pub async fn resolve_play_url(
@@ -826,7 +867,7 @@ pub async fn resolve_play_url(
 mod tests {
     use super::{
         accepted_candidate, default_sources, normalize_source_priority, text_score,
-        FailureBehavior, UnblockConfig,
+        FailureBehavior, SourceMode, UnblockConfig,
     };
     use crate::models::{Track, TrackPrivilege};
 
@@ -845,7 +886,7 @@ mod tests {
 
     #[test]
     fn default_provider_order_prefers_id_and_kugou_before_kuwo() {
-        assert_eq!(default_sources(), vec!["pyncmd", "kugou", "kuwo", "custom"]);
+        assert_eq!(default_sources(), vec!["pyncmd", "kugou", "custom"]);
     }
 
     #[test]
@@ -885,6 +926,14 @@ mod tests {
             true,
         );
         assert!(score.is_none());
+    }
+
+    #[test]
+    fn source_strategy_defaults_to_safe_auto_mode() {
+        let config = UnblockConfig::default();
+        assert_eq!(config.mode, SourceMode::Auto);
+        assert_eq!(config.fixed_source, "pyncmd");
+        assert!(!config.source_priority.iter().any(|source| source == "kuwo"));
     }
 
     #[test]

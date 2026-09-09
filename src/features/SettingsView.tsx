@@ -2,6 +2,13 @@ import type { AppSettings } from "../lib/settings";
 import type { AppUpdaterState } from "../lib/useAppUpdater";
 import "./SettingsView.css";
 
+const UNBLOCK_SOURCES = [
+  { id: "pyncmd", label: "pyncmd", note: "按网易云歌曲 ID 解析" },
+  { id: "kugou", label: "酷狗", note: "高置信度搜索匹配" },
+  { id: "custom", label: "自定义", note: "你配置的 Resolver" },
+  { id: "kuwo", label: "酷我", note: "上游不稳定，默认关闭" },
+] as const;
+
 interface Props {
   settings: AppSettings;
   onChange: (settings: AppSettings) => void;
@@ -126,6 +133,17 @@ export function SettingsView({
       ...settings,
       unblock: { ...settings.unblock, ...partial },
     });
+
+  const setAutoSourceEnabled = (
+    source: AppSettings["unblock"]["fixedSource"],
+    enabled: boolean,
+  ) => {
+    const selected = new Set(settings.unblock.sourcePriority);
+    if (enabled) selected.add(source);
+    else if (selected.size > 1) selected.delete(source);
+    const order = UNBLOCK_SOURCES.map((item) => item.id);
+    updateUnblock({ sourcePriority: order.filter((item) => selected.has(item)) });
+  };
 
   const progress = updaterState?.contentLength
     ? Math.min(
@@ -426,7 +444,7 @@ export function SettingsView({
           <div className="settings-card__head">
             <div>
               <h2>灰歌处理</h2>
-              <p>官方音源优先；失败后按 pyncmd → 酷狗 → 酷我 → 自定义 Resolver 回退，并缓存可信结果。</p>
+              <p>官方音源优先；可选择自动切换多个备用源，或固定使用指定音源。</p>
             </div>
             <span className="settings-badge is-ready">已接入</span>
           </div>
@@ -441,6 +459,72 @@ export function SettingsView({
               onChange={(enabled) => updateUnblock({ enabled })}
             />
           </div>
+          <div className="settings-row">
+            <div>
+              <strong>音源策略</strong>
+              <p>自动模式会依次尝试已启用的源；指定模式只使用你选中的一个源。</p>
+            </div>
+            <select
+              className="settings-select"
+              value={settings.unblock.mode}
+              onChange={(event) =>
+                updateUnblock({ mode: event.target.value === "fixed" ? "fixed" : "auto" })
+              }
+              aria-label="灰歌音源策略"
+            >
+              <option value="auto">自动切换</option>
+              <option value="fixed">指定音源</option>
+            </select>
+          </div>
+
+          {settings.unblock.mode === "auto" ? (
+            <div className="settings-source-block">
+              <div className="settings-source-block__head">
+                <strong>自动切换源</strong>
+                <span>{settings.unblock.sourcePriority.join(" → ")}</span>
+              </div>
+              <div className="settings-source-grid">
+                {UNBLOCK_SOURCES.map((source) => (
+                  <div className="settings-source-option" key={source.id}>
+                    <div>
+                      <strong>{source.label}</strong>
+                      <small>{source.note}</small>
+                    </div>
+                    <Toggle
+                      label={`自动回退 ${source.label}`}
+                      checked={settings.unblock.sourcePriority.includes(source.id)}
+                      onChange={(enabled) => setAutoSourceEnabled(source.id, enabled)}
+                    />
+                  </div>
+                ))}
+              </div>
+              <p className="settings-source-warning">
+                酷我默认不加入自动链路：其 convert_url 目前可能返回“请在酷我音乐 APP 播放”的提示音。需要时仍可手动启用或指定酷我。
+              </p>
+            </div>
+          ) : (
+            <div className="settings-row">
+              <div>
+                <strong>指定音源</strong>
+                <p>该源失败后不会偷偷切换其他源，按下方“回退失败时”策略处理。</p>
+              </div>
+              <select
+                className="settings-select"
+                value={settings.unblock.fixedSource}
+                onChange={(event) =>
+                  updateUnblock({
+                    fixedSource: event.target.value as AppSettings["unblock"]["fixedSource"],
+                  })
+                }
+                aria-label="指定灰歌音源"
+              >
+                {UNBLOCK_SOURCES.map((source) => (
+                  <option key={source.id} value={source.id}>{source.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="settings-row">
             <div>
               <strong>高置信度匹配</strong>

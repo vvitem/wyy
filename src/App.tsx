@@ -68,6 +68,7 @@ import { usePlayUrlCache } from "./lib/usePlayUrlCache";
 import { useQrLogin } from "./lib/useQrLogin";
 import { useAppSettings } from "./lib/useAppSettings";
 import { useDesktopIntegration } from "./lib/useDesktopIntegration";
+import { useUnblockSettings } from "./lib/useUnblockSettings";
 import "./App.css";
 
 const emptySnapshot: PlayerSnapshot = {
@@ -96,6 +97,7 @@ function App() {
   const { volume, setVolume, muted, setMuted, volumeBeforeMute } =
     useAudioPreferences();
   const { settings, ready: settingsReady, updateSettings } = useAppSettings();
+  useUnblockSettings(settings, settingsReady);
   const [seeking, setSeeking] = useState(false);
   const seekingRef = useRef(false);
   const positionMsRef = useRef(0);

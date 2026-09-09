@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { AppSettings } from "./settings";
 import type {
   AuthStatus,
   CloudPage,
@@ -142,6 +143,13 @@ export async function playerSetQueue(
 
 export async function resolvePlayUrl(track: Track): Promise<PlayUrl> {
   return call<PlayUrl>("resolve_play_url", { track });
+}
+
+export async function setUnblockConfig(
+  config: AppSettings["unblock"],
+): Promise<void> {
+  if (!isTauri()) return;
+  await call<void>("set_unblock_config", { config });
 }
 
 export async function authStatus(): Promise<AuthStatus> {

@@ -32,6 +32,8 @@ describe("migrateAppSettings", () => {
       },
       unblock: {
         highConfidenceOnly: false,
+        mode: "fixed",
+        fixedSource: "kugou",
         sourcePriority: ["kugou", "custom"],
         customResolverEndpoint: "https://resolver.example.com/resolve",
         failureBehavior: "stop",
@@ -47,6 +49,8 @@ describe("migrateAppSettings", () => {
     expect(value.updates.endpoint).toContain("{channel}");
     expect(value.updates.pubkey).toBe("public-key");
     expect(value.unblock.highConfidenceOnly).toBe(false);
+    expect(value.unblock.mode).toBe("fixed");
+    expect(value.unblock.fixedSource).toBe("kugou");
     expect(value.unblock.sourcePriority).toEqual(["kugou", "custom"]);
     expect(value.unblock.customResolverEndpoint).toContain("resolver.example.com");
     expect(value.unblock.failureBehavior).toBe("stop");
@@ -75,11 +79,8 @@ describe("migrateAppSettings", () => {
     expect(value.updates.endpoint).toBe("");
     expect(value.updates.pubkey).toBe("");
     expect(value.unblock.failureBehavior).toBe("skip");
-    expect(value.unblock.sourcePriority).toEqual([
-      "pyncmd",
-      "kugou",
-      "kuwo",
-      "custom",
-    ]);
+    expect(value.unblock.mode).toBe("auto");
+    expect(value.unblock.fixedSource).toBe("pyncmd");
+    expect(value.unblock.sourcePriority).toEqual(["pyncmd", "kugou", "custom"]);
   });
 });
