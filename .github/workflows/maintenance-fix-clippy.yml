@@ -1,0 +1,106 @@
+name: Maintenance Fix Clippy
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+    paths:
+      - .github/workflows/maintenance-fix-clippy.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Patch dead code precisely
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path: str, old: str, new: str):
+              p = Path(path)
+              text = p.read_text()
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected exactly one match, got {count}")
+              p.write_text(text.replace(old, new, 1))
+
+          replace_once(
+              "src-tauri/src/api/mod.rs",
+              '''/// Empty home — never invent fake tracks.\npub fn empty_home_feed() -> HomeFeed {\n    HomeFeed {\n        source: "empty".into(),\n        daily: vec![],\n        playlists: vec![],\n        radar: vec![],\n    }\n}\n\n''',
+              "",
+          )
+
+          replace_once(
+              "src-tauri/src/api/session.rs",
+              '''    pub fn header_value(&self) -> Option<String> {\n        if self.cookies.is_empty() {\n            return None;\n        }\n        let mut parts = Vec::new();\n        for (k, v) in &self.cookies {\n            if v.is_empty() || v == "\\\"\\\"" {\n                continue;\n            }\n            parts.push(format!("{k}={v}"));\n        }\n        if parts.is_empty() {\n            None\n        } else {\n            Some(parts.join("; "))\n        }\n    }\n\n''',
+              "",
+          )
+
+          replace_once(
+              "src-tauri/src/api/session.rs",
+              '''    #[test]\n    fn header_value_skips_empty_cookie_values() {\n        let mut bag = CookieBag::default();\n        bag.cookies.insert("MUSIC_U".into(), "token".into());\n        bag.cookies.insert("empty".into(), String::new());\n        bag.cookies.insert("quoted_empty".into(), "\\\"\\\"".into());\n\n        let header = bag.header_value().expect("non-empty cookie header");\n        assert!(header.contains("MUSIC_U=token"));\n        assert!(!header.contains("empty="));\n        assert!(!header.contains("quoted_empty="));\n    }\n\n''',
+              "",
+          )
+
+          replace_once(
+              "src-tauri/src/unblock/mod.rs",
+              '''    #[error("all sources failed")]\n    AllFailed,\n''',
+              "",
+          )
+          replace_once(
+              "src-tauri/src/unblock/mod.rs",
+              '''    fn name(&self) -> &'static str;\n''',
+              "",
+          )
+          replace_once(
+              "src-tauri/src/unblock/mod.rs",
+              '''    fn name(&self) -> &'static str {\n        "stub"\n    }\n\n''',
+              "",
+          )
+          PY
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --all-features
+
+      - name: Commit maintenance fix
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src-tauri/src/api/mod.rs src-tauri/src/api/session.rs src-tauri/src/unblock/mod.rs
+          git diff --cached --check
+          git commit -m "fix: remove obsolete Rust dead code"
+          git push origin HEAD:refactor/v0.3-maintenance
