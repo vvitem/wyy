@@ -6,6 +6,7 @@ on:
       - refactor/v0.3-maintenance
     paths:
       - .github/workflows/maintenance-unblock-v5.yml
+      - .github/scripts/apply-unblock-v5.py
 
 permissions:
   contents: write
@@ -32,6 +33,16 @@ jobs:
           p.write_text(text, encoding='utf-8')
           PY
           python3 .github/scripts/apply-unblock-v5.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src-tauri/src/unblock/advanced.rs')
+          text = p.read_text(encoding='utf-8')
+          old = '    ResolvedSource, UnblockConfig,\n'
+          new = '    ResolvedSource,\n'
+          if text.count(old) != 1:
+              raise SystemExit(f'UnblockConfig import anchor count={text.count(old)}')
+          p.write_text(text.replace(old, new, 1), encoding='utf-8')
+          PY
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
