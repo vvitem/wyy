@@ -2,6 +2,7 @@
 
 use crate::models::{LyricLine, PlaylistCard, SongComment, Track, TrackPrivilege};
 use serde_json::Value;
+use std::collections::HashMap;
 
 pub(super) fn parse_lrc(raw: &str) -> Vec<LyricLine> {
     let mut lines = Vec::new();
@@ -69,6 +70,24 @@ pub(super) fn parse_playlist_tracks(json: &Value) -> Vec<Track> {
     };
     // trackIds only have id — skip those
     tracks.iter().filter_map(parse_song_value).collect()
+}
+
+pub(super) fn apply_privileges(tracks: &mut [Track], json: &Value) {
+    let Some(privileges) = json.get("privileges").and_then(Value::as_array) else {
+        return;
+    };
+    let privilege_by_id: HashMap<String, TrackPrivilege> = privileges
+        .iter()
+        .filter_map(|value| {
+            let id = json_id(value)?;
+            Some((id, map_privilege(Some(value))))
+        })
+        .collect();
+    for track in tracks {
+        if let Some(privilege) = privilege_by_id.get(&track.id) {
+            track.privilege = *privilege;
+        }
+    }
 }
 
 pub(super) fn json_id(v: &Value) -> Option<String> {
@@ -247,7 +266,14 @@ pub(super) fn parse_song_value(v: &Value) -> Option<Track> {
         .or_else(|| v.get("duration"))
         .and_then(|d| d.as_u64())
         .unwrap_or(0);
-    let privilege = map_privilege(v.get("privilege"));
+    let privilege = if v
+        .get("noCopyrightRcmd")
+        .is_some_and(|value| !value.is_null())
+    {
+        TrackPrivilege::Gray
+    } else {
+        map_privilege(v.get("privilege"))
+    };
     Some(Track {
         id,
         name,
@@ -318,5 +344,38 @@ mod tests {
             TrackPrivilege::Trial
         );
         assert_eq!(map_privilege(None), TrackPrivilege::Playable);
+    }
+
+    #[test]
+    fn parallel_privileges_override_embedded_track_default() {
+        let song = json!({
+            "id": 42,
+            "name": "Unavailable",
+            "ar": [{"name": "Artist"}],
+            "al": {"name": "Album", "picUrl": ""},
+            "dt": 180000
+        });
+        let mut tracks = vec![parse_song_value(&song).expect("track")];
+        apply_privileges(
+            &mut tracks,
+            &json!({"privileges": [{"id": 42, "st": -1, "pl": 0, "fee": 0}]}),
+        );
+        assert_eq!(tracks[0].privilege, TrackPrivilege::Gray);
+    }
+
+    #[test]
+    fn no_copyright_marker_is_gray_without_embedded_privilege() {
+        let song = json!({
+            "id": 43,
+            "name": "Unavailable",
+            "ar": [],
+            "al": {"name": "", "picUrl": ""},
+            "dt": 1000,
+            "noCopyrightRcmd": {"type": 1}
+        });
+        assert_eq!(
+            parse_song_value(&song).expect("track").privilege,
+            TrackPrivilege::Gray
+        );
     }
 }
