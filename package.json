@@ -10,11 +10,12 @@
     "check:rust:fmt": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check",
     "check:rust:clippy": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --all-features",
-    "check": "pnpm typecheck && pnpm check:rust:fmt && pnpm check:rust:clippy && pnpm test:rust",
+    "check": "pnpm typecheck && pnpm test && pnpm check:rust:fmt && pnpm check:rust:clippy && pnpm test:rust",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "CI=true tauri build"
+    "tauri:build": "CI=true tauri build",
+    "test": "vitest run"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -28,7 +29,8 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "~5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vitest": "^5.0.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
