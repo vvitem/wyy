@@ -165,7 +165,7 @@ jobs:
               const saved = loadRecentSongs();
               expect(saved).toHaveLength(RECENT_SONGS_CAP);
               expect(saved[0].id).toBe(String(RECENT_SONGS_CAP + 4));
-              expect(saved.at(-1)?.id).toBe("5");
+              expect(saved[saved.length - 1]?.id).toBe("5");
             });
           });
           EOF
