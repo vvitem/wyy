@@ -171,8 +171,8 @@ fn secure_store_supported() -> bool {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn secure_entry() -> Result<keyring::Entry, ApiError> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT)
+fn secure_entry() -> Result<keyring::v1::Entry, ApiError> {
+    keyring::v1::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT)
         .map_err(|error| ApiError::Io(format!("credential store: {error}")))
 }
 
@@ -183,7 +183,7 @@ fn load_secure_bag() -> Result<Option<CookieBag>, ApiError> {
         Ok(raw) => serde_json::from_str(&raw)
             .map(Some)
             .map_err(|error| ApiError::Parse(format!("credential store payload: {error}"))),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(keyring::v1::Error::NoEntry) => Ok(None),
         Err(error) => Err(ApiError::Io(format!("credential store: {error}"))),
     }
 }
@@ -210,7 +210,7 @@ fn save_secure_bag(_bag: &CookieBag) -> Result<(), ApiError> {
 fn delete_secure_bag() -> Result<(), ApiError> {
     let entry = secure_entry()?;
     match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Ok(()) | Err(keyring::v1::Error::NoEntry) => Ok(()),
         Err(error) => Err(ApiError::Io(format!("credential store: {error}"))),
     }
 }
@@ -343,7 +343,9 @@ fn persist_cookie_bag(cookie_path: &Path, bag: &CookieBag) -> Result<(), ApiErro
             clear_file_fallback_marker(cookie_path)
         }
         Err(error) => {
-            eprintln!("native credential store write failed; using protected file fallback: {error}");
+            eprintln!(
+                "native credential store write failed; using protected file fallback: {error}"
+            );
             bag.save(cookie_path)?;
             write_file_fallback_marker(cookie_path)
         }
@@ -361,7 +363,9 @@ fn clear_persisted_session(cookie_path: &Path) -> Result<(), ApiError> {
     match delete_secure_bag() {
         Ok(()) => clear_file_fallback_marker(cookie_path),
         Err(error) => {
-            eprintln!("native credential cleanup failed; persisting logout via file marker: {error}");
+            eprintln!(
+                "native credential cleanup failed; persisting logout via file marker: {error}"
+            );
             write_file_fallback_marker(cookie_path)
         }
     }
