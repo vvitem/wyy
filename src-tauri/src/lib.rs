@@ -24,6 +24,7 @@ use tauri::Manager;
 pub struct AppState {
     pub player: Mutex<PlayerState>,
     pub client: NeteaseClient,
+    pub unblock: unblock::UnblockRuntime,
 }
 
 fn cookie_path() -> PathBuf {
@@ -43,6 +44,7 @@ pub fn run() {
     let state = Arc::new(AppState {
         player: Mutex::new(PlayerState::default()),
         client: NeteaseClient::new(cookie_path),
+        unblock: unblock::UnblockRuntime::default(),
     });
 
     tauri::Builder::default()
@@ -76,6 +78,7 @@ pub fn run() {
             commands::get_songs_detail,
             commands::get_cloud_songs,
             commands::resolve_play_url,
+            commands::set_unblock_config,
             commands::player_snapshot,
             commands::player_play_track,
             commands::player_toggle,
