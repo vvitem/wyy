@@ -61,11 +61,7 @@ pub async fn player_play_track(
         match unblock::resolve_play_url(&state.client, &state.unblock, &candidate).await {
             Ok(url) => {
                 let mut player = state.player.lock().await;
-                player.play_track(
-                    candidate,
-                    effective_queue.clone(),
-                    Some(url.via.clone()),
-                );
+                player.play_track(candidate, effective_queue.clone(), Some(url.via.clone()));
                 return Ok((player.snapshot(), url));
             }
             Err(error) => {
