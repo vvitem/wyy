@@ -21,6 +21,7 @@ jobs:
         shell: python
         run: |
           from pathlib import Path
+          import re
 
           path = Path("src/App.tsx")
           text = path.read_text(encoding="utf-8")
@@ -31,53 +32,42 @@ jobs:
               raise SystemExit("settings hook anchor not found")
           text = text.replace(old_settings, new_settings, 1)
 
-          old_desktop = '''  useDesktopIntegration({
-            settings,
-            onToggle: () => {
-              void (async () => {
-                const next = await playerToggle();
-                if (next) setSnapshot(next);
-                else setSnapshot((current) => ({ ...current, playing: !current.playing }));
-              })();
-            },
-            onNext: () => void goNext(),
-            onPrevious: () => void goPrevious(),
-          });'''
           new_desktop = '''  const { openMiniPlayer } = useDesktopIntegration({
-            settings,
-            settingsReady,
-            currentTrack: snapshot.current,
-            playing: snapshot.playing,
-            positionMs,
-            durationMs: durationMs > 0 ? durationMs : snapshot.current?.durationMs || 0,
-            volume,
-            muted,
-            onToggle: () => {
-              void (async () => {
-                const next = await playerToggle();
-                if (next) setSnapshot(next);
-                else setSnapshot((current) => ({ ...current, playing: !current.playing }));
-              })();
-            },
-            onNext: () => void goNext(),
-            onPrevious: () => void goPrevious(),
-            onMute: handleToggleMute,
-            onSeek: handleSeek,
-            onDesktopError: setToast,
-          });'''
-          if old_desktop not in text:
-              raise SystemExit("desktop integration anchor not found")
-          text = text.replace(old_desktop, new_desktop, 1)
+              settings,
+              settingsReady,
+              currentTrack: snapshot.current,
+              playing: snapshot.playing,
+              positionMs,
+              durationMs: durationMs > 0 ? durationMs : snapshot.current?.durationMs || 0,
+              volume,
+              muted,
+              onToggle: () => {
+                void (async () => {
+                  const next = await playerToggle();
+                  if (next) setSnapshot(next);
+                  else setSnapshot((current) => ({ ...current, playing: !current.playing }));
+                })();
+              },
+              onNext: () => void goNext(),
+              onPrevious: () => void goPrevious(),
+              onMute: handleToggleMute,
+              onSeek: handleSeek,
+              onDesktopError: setToast,
+            });'''
+          pattern = re.compile(r"  useDesktopIntegration\(\{.*?\n  \}\);\n\n  const goNav", re.S)
+          text, count = pattern.subn(new_desktop + "\n\n  const goNav", text, count=1)
+          if count != 1:
+              raise SystemExit(f"desktop integration anchor count={count}")
 
-          old_view = '            <SettingsView settings={settings} onChange={updateSettings} />'
+          view_pattern = re.compile(r"            <SettingsView settings=\{settings\} onChange=\{updateSettings\} />")
           new_view = '''            <SettingsView
-              settings={settings}
-              onChange={updateSettings}
-              onOpenMiniPlayer={() => void openMiniPlayer()}
-            />'''
-          if old_view not in text:
-              raise SystemExit("settings view anchor not found")
-          text = text.replace(old_view, new_view, 1)
+                settings={settings}
+                onChange={updateSettings}
+                onOpenMiniPlayer={() => void openMiniPlayer()}
+              />'''
+          text, count = view_pattern.subn(new_view, text, count=1)
+          if count != 1:
+              raise SystemExit(f"settings view anchor count={count}")
 
           path.write_text(text, encoding="utf-8")
 
