@@ -23,17 +23,12 @@ const MISS_TTL: Duration = Duration::from_secs(2 * 60);
 const PROVIDER_COOLDOWN: Duration = Duration::from_secs(60);
 const PROVIDER_FAILURE_THRESHOLD: u8 = 3;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum FailureBehavior {
+    #[default]
     Skip,
     Stop,
-}
-
-impl Default for FailureBehavior {
-    fn default() -> Self {
-        Self::Skip
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
