@@ -251,6 +251,16 @@ export function SettingsView({
               value={settings.shortcuts.mute}
               onChange={(mute) => updateShortcuts({ mute })}
             />
+            <ShortcutInput
+              label="音量 +"
+              value={settings.shortcuts.volumeUp}
+              onChange={(volumeUp) => updateShortcuts({ volumeUp })}
+            />
+            <ShortcutInput
+              label="音量 -"
+              value={settings.shortcuts.volumeDown}
+              onChange={(volumeDown) => updateShortcuts({ volumeDown })}
+            />
           </div>
         </section>
 
