@@ -1,3 +1,8 @@
+import {
+  register,
+  unregister,
+  type ShortcutEvent,
+} from "@tauri-apps/plugin-global-shortcut";
 import type { AppSettings } from "./settings";
 
 export type GlobalShortcutAction = "toggle" | "previous" | "next" | "mute";
@@ -27,4 +32,43 @@ export function buildGlobalShortcutBindings(
     seen.add(key);
     return true;
   });
+}
+
+function errorText(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Registers the current shortcut set and returns an async cleanup function.
+ * Registration is transactional: if one binding fails, earlier bindings from
+ * the same batch are released so settings changes never leave stale hotkeys.
+ */
+export async function installGlobalShortcutBindings(
+  settings: AppSettings["shortcuts"],
+  onAction: (action: GlobalShortcutAction) => void,
+): Promise<() => Promise<void>> {
+  const bindings = buildGlobalShortcutBindings(settings);
+  const registered: string[] = [];
+
+  try {
+    for (const binding of bindings) {
+      await register(binding.shortcut, (event: ShortcutEvent) => {
+        if (event.state === "Pressed") onAction(binding.action);
+      });
+      registered.push(binding.shortcut);
+    }
+  } catch (error) {
+    if (registered.length) {
+      await unregister(registered).catch(() => undefined);
+    }
+    const failed = bindings[registered.length]?.shortcut ?? "unknown";
+    throw new Error(`快捷键 ${failed} 注册失败：${errorText(error)}`);
+  }
+
+  return async () => {
+    if (!registered.length) return;
+    await unregister(registered).catch((error) => {
+      console.warn("[desktop] failed to unregister shortcuts", error);
+    });
+  };
 }
