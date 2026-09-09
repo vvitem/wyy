@@ -17,7 +17,7 @@ describe("migrateAppSettings", () => {
 
   it("preserves supported desktop and fallback preferences", () => {
     const value = migrateAppSettings({
-      version: 1,
+      version: 2,
       shortcuts: {
         enabled: false,
         next: "Alt+N",
@@ -32,7 +32,7 @@ describe("migrateAppSettings", () => {
       },
       unblock: {
         highConfidenceOnly: false,
-        sourcePriority: ["local", "custom"],
+        sourcePriority: ["kugou", "custom"],
         customResolverEndpoint: "https://resolver.example.com/resolve",
         failureBehavior: "stop",
       },
@@ -47,9 +47,25 @@ describe("migrateAppSettings", () => {
     expect(value.updates.endpoint).toContain("{channel}");
     expect(value.updates.pubkey).toBe("public-key");
     expect(value.unblock.highConfidenceOnly).toBe(false);
-    expect(value.unblock.sourcePriority).toEqual(["local", "custom"]);
+    expect(value.unblock.sourcePriority).toEqual(["kugou", "custom"]);
     expect(value.unblock.customResolverEndpoint).toContain("resolver.example.com");
     expect(value.unblock.failureBehavior).toBe("stop");
+  });
+
+  it("migrates the old official/custom default to built-in providers", () => {
+    const value = migrateAppSettings({
+      version: 2,
+      unblock: {
+        enabled: true,
+        sourcePriority: ["official", "custom"],
+      },
+    });
+    expect(value.unblock.sourcePriority).toEqual([
+      "pyncmd",
+      "kugou",
+      "kuwo",
+      "custom",
+    ]);
   });
 
   it("defaults older settings to safe update, gray and volume shortcut behavior", () => {
@@ -64,5 +80,11 @@ describe("migrateAppSettings", () => {
     expect(value.updates.endpoint).toBe("");
     expect(value.updates.pubkey).toBe("");
     expect(value.unblock.failureBehavior).toBe("skip");
+    expect(value.unblock.sourcePriority).toEqual([
+      "pyncmd",
+      "kugou",
+      "kuwo",
+      "custom",
+    ]);
   });
 });
