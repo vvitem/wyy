@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 
-# retry: 2
+# final copy fix
 jobs:
   patch-and-verify:
     runs-on: ubuntu-24.04
@@ -20,8 +20,18 @@ jobs:
           ref: refactor/v0.3-maintenance
           fetch-depth: 0
 
-      - name: Apply patch
-        run: python3 .github/scripts/apply-gray-source-strategy.py
+      - name: Fix gray strategy copy
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/features/SettingsView.tsx')
+          text = p.read_text(encoding='utf-8')
+          old = '默认已启用 pyncmd、酷狗和酷我，自定义 Resolver 作为最后可选回退。'
+          new = '默认自动尝试 pyncmd、酷狗和自定义 Resolver；酷我需手动启用。'
+          if text.count(old) != 1:
+              raise SystemExit(f'expected one old copy, found {text.count(old)}')
+          p.write_text(text.replace(old, new), encoding='utf-8')
+          PY
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -44,39 +54,10 @@ jobs:
           pnpm test -- --run
           pnpm build
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Install Linux system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            build-essential \
-            curl \
-            wget \
-            file \
-            libxdo-dev \
-            libssl-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev
-
-      - name: Rust checks
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --all
-          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml --all-features
-
-      - name: Commit verified source changes
+      - name: Commit verified copy fix
         run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add src src-tauri
-          if git diff --cached --quiet; then
-            echo "No source changes to commit"
-            exit 0
-          fi
-          git commit -m "feat: add configurable gray source strategy"
+          git add src/features/SettingsView.tsx
+          git commit -m "fix: align gray source settings copy"
           git push origin HEAD:refactor/v0.3-maintenance
