@@ -145,7 +145,10 @@ mod tests {
             "MUSIC_U=token; Path=/; Domain=.music.163.com; HttpOnly; Secure; __csrf=csrf-token",
         ));
 
-        assert_eq!(bag.cookies.get("MUSIC_U").map(String::as_str), Some("token"));
+        assert_eq!(
+            bag.cookies.get("MUSIC_U").map(String::as_str),
+            Some("token")
+        );
         assert_eq!(bag.csrf(), "csrf-token");
         assert!(!bag.cookies.contains_key("Path"));
         assert!(!bag.cookies.contains_key("Domain"));
