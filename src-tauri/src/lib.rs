@@ -1,6 +1,8 @@
 //! WYYYY — Tauri backend entry.
 
 mod api;
+#[cfg(desktop)]
+mod app_updates;
 mod auth;
 mod commands;
 mod crypto;
@@ -16,6 +18,8 @@ use player::PlayerState;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+#[cfg(desktop)]
+use tauri::Manager;
 
 pub struct AppState {
     pub player: Mutex<PlayerState>,
@@ -49,6 +53,9 @@ pub fn run() {
             {
                 app.handle()
                     .plugin(tauri_plugin_global_shortcut::Builder::new().build())?;
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.manage(app_updates::PendingUpdate::default());
                 desktop::setup_tray(app)?;
             }
             Ok(())
@@ -89,6 +96,12 @@ pub fn run() {
             commands::auth_qr_poll,
             commands::auth_status,
             commands::auth_logout,
+            #[cfg(desktop)]
+            app_updates::check_for_update,
+            #[cfg(desktop)]
+            app_updates::download_update,
+            #[cfg(desktop)]
+            app_updates::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
