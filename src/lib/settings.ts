@@ -1,0 +1,164 @@
+export const SETTINGS_VERSION = 1;
+
+export type CloseBehavior = "tray" | "quit";
+export type UpdateChannel = "stable" | "beta";
+
+export type AppSettings = {
+  version: 1;
+  general: {
+    trayEnabled: boolean;
+    closeBehavior: CloseBehavior;
+    startMinimized: boolean;
+  };
+  shortcuts: {
+    enabled: boolean;
+    playPause: string;
+    previous: string;
+    next: string;
+    mute: string;
+  };
+  miniPlayer: {
+    alwaysOnTop: boolean;
+    skipTaskbar: boolean;
+    rememberPosition: boolean;
+    showLyric: boolean;
+  };
+  updates: {
+    autoCheck: boolean;
+    autoDownload: boolean;
+    channel: UpdateChannel;
+  };
+  unblock: {
+    enabled: boolean;
+    highConfidenceOnly: boolean;
+    sourcePriority: string[];
+  };
+};
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  version: SETTINGS_VERSION,
+  general: {
+    trayEnabled: true,
+    closeBehavior: "tray",
+    startMinimized: false,
+  },
+  shortcuts: {
+    enabled: true,
+    playPause: "CommandOrControl+Alt+P",
+    previous: "CommandOrControl+Alt+Left",
+    next: "CommandOrControl+Alt+Right",
+    mute: "CommandOrControl+Alt+M",
+  },
+  miniPlayer: {
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    rememberPosition: true,
+    showLyric: true,
+  },
+  updates: {
+    autoCheck: true,
+    autoDownload: false,
+    channel: "stable",
+  },
+  unblock: {
+    enabled: true,
+    highConfidenceOnly: true,
+    sourcePriority: ["official", "local", "custom"],
+  },
+};
+
+type UnknownRecord = Record<string, unknown>;
+
+function record(value: unknown): UnknownRecord {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as UnknownRecord)
+    : {};
+}
+
+function bool(value: unknown, fallback: boolean) {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function text(value: unknown, fallback: string) {
+  return typeof value === "string" && value.trim() ? value : fallback;
+}
+
+export function migrateAppSettings(value: unknown): AppSettings {
+  const root = record(value);
+  const general = record(root.general);
+  const shortcuts = record(root.shortcuts);
+  const miniPlayer = record(root.miniPlayer);
+  const updates = record(root.updates);
+  const unblock = record(root.unblock);
+
+  const trayEnabled = bool(
+    general.trayEnabled,
+    DEFAULT_SETTINGS.general.trayEnabled,
+  );
+  const rawClose = general.closeBehavior;
+  const closeBehavior: CloseBehavior =
+    trayEnabled && rawClose !== "quit" ? "tray" : "quit";
+  const rawChannel = updates.channel;
+  const channel: UpdateChannel = rawChannel === "beta" ? "beta" : "stable";
+  const sourcePriority = Array.isArray(unblock.sourcePriority)
+    ? unblock.sourcePriority.filter(
+        (item): item is string => typeof item === "string" && !!item.trim(),
+      )
+    : DEFAULT_SETTINGS.unblock.sourcePriority;
+
+  return {
+    version: SETTINGS_VERSION,
+    general: {
+      trayEnabled,
+      closeBehavior,
+      startMinimized: bool(
+        general.startMinimized,
+        DEFAULT_SETTINGS.general.startMinimized,
+      ),
+    },
+    shortcuts: {
+      enabled: bool(shortcuts.enabled, DEFAULT_SETTINGS.shortcuts.enabled),
+      playPause: text(shortcuts.playPause, DEFAULT_SETTINGS.shortcuts.playPause),
+      previous: text(shortcuts.previous, DEFAULT_SETTINGS.shortcuts.previous),
+      next: text(shortcuts.next, DEFAULT_SETTINGS.shortcuts.next),
+      mute: text(shortcuts.mute, DEFAULT_SETTINGS.shortcuts.mute),
+    },
+    miniPlayer: {
+      alwaysOnTop: bool(
+        miniPlayer.alwaysOnTop,
+        DEFAULT_SETTINGS.miniPlayer.alwaysOnTop,
+      ),
+      skipTaskbar: bool(
+        miniPlayer.skipTaskbar,
+        DEFAULT_SETTINGS.miniPlayer.skipTaskbar,
+      ),
+      rememberPosition: bool(
+        miniPlayer.rememberPosition,
+        DEFAULT_SETTINGS.miniPlayer.rememberPosition,
+      ),
+      showLyric: bool(
+        miniPlayer.showLyric,
+        DEFAULT_SETTINGS.miniPlayer.showLyric,
+      ),
+    },
+    updates: {
+      autoCheck: bool(updates.autoCheck, DEFAULT_SETTINGS.updates.autoCheck),
+      autoDownload: bool(
+        updates.autoDownload,
+        DEFAULT_SETTINGS.updates.autoDownload,
+      ),
+      channel,
+    },
+    unblock: {
+      enabled: bool(unblock.enabled, DEFAULT_SETTINGS.unblock.enabled),
+      highConfidenceOnly: bool(
+        unblock.highConfidenceOnly,
+        DEFAULT_SETTINGS.unblock.highConfidenceOnly,
+      ),
+      sourcePriority:
+        sourcePriority.length > 0
+          ? [...sourcePriority]
+          : [...DEFAULT_SETTINGS.unblock.sourcePriority],
+    },
+  };
+}
