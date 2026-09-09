@@ -17,6 +17,8 @@ export type AppSettings = {
     previous: string;
     next: string;
     mute: string;
+    volumeUp: string;
+    volumeDown: string;
   };
   miniPlayer: {
     alwaysOnTop: boolean;
@@ -53,6 +55,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     previous: "CommandOrControl+Alt+Left",
     next: "CommandOrControl+Alt+Right",
     mute: "CommandOrControl+Alt+M",
+    volumeUp: "CommandOrControl+Alt+Up",
+    volumeDown: "CommandOrControl+Alt+Down",
   },
   miniPlayer: {
     alwaysOnTop: true,
@@ -134,6 +138,11 @@ export function migrateAppSettings(value: unknown): AppSettings {
       previous: text(shortcuts.previous, DEFAULT_SETTINGS.shortcuts.previous),
       next: text(shortcuts.next, DEFAULT_SETTINGS.shortcuts.next),
       mute: text(shortcuts.mute, DEFAULT_SETTINGS.shortcuts.mute),
+      volumeUp: text(shortcuts.volumeUp, DEFAULT_SETTINGS.shortcuts.volumeUp),
+      volumeDown: text(
+        shortcuts.volumeDown,
+        DEFAULT_SETTINGS.shortcuts.volumeDown,
+      ),
     },
     miniPlayer: {
       alwaysOnTop: bool(
