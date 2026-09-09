@@ -2,7 +2,7 @@
 
 mod session;
 
-use crate::crypto::{eapi_encrypt, weapi_encrypt};
+use crate::crypto::weapi_encrypt;
 use crate::models::{
     CommentPage, HomeFeed, LyricLine, LyricPayload, PlayUrl, PlayVia, PlaylistCard, SongComment,
     Track, TrackPrivilege,
@@ -237,31 +237,6 @@ impl NeteaseClient {
             set_cookie_count,
             self.cookie_names()
         );
-        Ok(json)
-    }
-
-    async fn eapi_post(&self, api_path: &str, body: Value) -> Result<Value, ApiError> {
-        let params = eapi_encrypt(api_path, &body);
-        let form = format!("params={}", urlencoding::encode(&params));
-        let path = api_path.trim_start_matches("/api/");
-        let url = format!("https://interface.music.163.com/eapi/{path}");
-        let (http, jar, generation) = self.transport_snapshot();
-        let res = http
-            .post(&url)
-            .headers(self.base_headers())
-            .body(form)
-            .send()
-            .await
-            .map_err(|e| ApiError::Network(e.to_string()))?;
-        let headers = res.headers().clone();
-        let json: Value = res
-            .json()
-            .await
-            .map_err(|e| ApiError::Parse(e.to_string()))?;
-        let response_cookie = json.get("cookie").and_then(|c| c.as_str());
-        self.session
-            .lock()
-            .merge_response(generation, &headers, &jar, response_cookie);
         Ok(json)
     }
 
@@ -1097,41 +1072,6 @@ impl NeteaseClient {
             } else {
                 None
             },
-        })
-    }
-
-    #[allow(dead_code)]
-    pub async fn resolve_eapi_url(&self, id: i64) -> Result<PlayUrl, ApiError> {
-        let json = self
-            .eapi_post(
-                "/api/song/enhance/player/url/v1",
-                json!({
-                    "ids": format!("[{id}]"),
-                    "level": "exhigh",
-                    "encodeType": "mp3"
-                }),
-            )
-            .await?;
-        let data = json
-            .get("data")
-            .and_then(|d| d.as_array())
-            .and_then(|arr| arr.first());
-        let Some(item) = data else {
-            return Err(ApiError::NotPlayable);
-        };
-        let url = item.get("url").and_then(|u| u.as_str()).unwrap_or("");
-        if url.is_empty() {
-            return Err(ApiError::NotPlayable);
-        }
-        Ok(PlayUrl {
-            url: url.to_string(),
-            quality: item
-                .get("br")
-                .and_then(|b| b.as_i64())
-                .map(|b| b.to_string())
-                .unwrap_or_else(|| "unknown".into()),
-            via: PlayVia::Official,
-            message: None,
         })
     }
 
