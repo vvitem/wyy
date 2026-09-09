@@ -1,0 +1,110 @@
+name: Maintenance Auth Boundaries
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+    paths:
+      - .github/workflows/maintenance-auth-boundaries.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Fix auth error boundaries
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path: str, old: str, new: str):
+              p = Path(path)
+              text = p.read_text()
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected one match, got {count}")
+              p.write_text(text.replace(old, new, 1))
+
+          replace_once(
+              "src-tauri/src/api/mod.rs",
+              '''    pub fn clear_session(&self) -> Result<(), ApiError> {\n        // Block new transport snapshots while invalidating the current session epoch.\n        let mut transport = self.transport.write();\n        let (cookies, generation) = {\n            let mut session = self.session.lock();\n            session.clear()?;\n            (session.cookie_snapshot(), session.generation())\n        };\n        *transport = Transport::new(&cookies, generation);\n        Ok(())\n    }\n''',
+              '''    pub fn clear_session(&self) -> Result<(), ApiError> {\n        // Block new transport snapshots while invalidating the current session epoch.\n        // Rebuild transport even when persisting the cleared cookie bag fails: the\n        // in-memory session must never keep using a jar from the logged-out epoch.\n        let mut transport = self.transport.write();\n        let (cookies, generation, persist_result) = {\n            let mut session = self.session.lock();\n            let persist_result = session.clear();\n            (\n                session.cookie_snapshot(),\n                session.generation(),\n                persist_result,\n            )\n        };\n        *transport = Transport::new(&cookies, generation);\n        persist_result\n    }\n''',
+          )
+
+          replace_once(
+              "src/App.tsx",
+              '''  useEffect(() => {\n    let cancelled = false;\n    (async () => {\n      await refreshAuth();\n      if (!cancelled) await loadFeed();\n    })();\n    return () => {\n      cancelled = true;\n    };\n  }, [loadFeed, refreshAuth]);\n''',
+              '''  useEffect(() => {\n    let cancelled = false;\n    (async () => {\n      try {\n        await refreshAuth();\n      } catch (error) {\n        if (!cancelled) {\n          setToast(\n            error instanceof Error\n              ? `登录状态读取失败：${error.message}`\n              : "登录状态读取失败",\n          );\n        }\n      }\n      if (!cancelled) await loadFeed();\n    })();\n    return () => {\n      cancelled = true;\n    };\n  }, [loadFeed, refreshAuth]);\n''',
+          )
+
+          replace_once(
+              "src/App.tsx",
+              '''        onLogout={async () => {\n          await authLogout();\n          setLoggedIn(false);\n          setProfile(null);\n          setLikedIds(new Set());\n          setToast("已退出登录");\n          setHomeDetail(null);\n          await loadFeed();\n        }}\n''',
+              '''        onLogout={async () => {\n          let logoutWarning: string | null = null;\n          try {\n            await authLogout();\n          } catch (error) {\n            logoutWarning =\n              error instanceof Error\n                ? `已退出当前会话，但本地凭据清理失败：${error.message}`\n                : "已退出当前会话，但本地凭据清理失败";\n          }\n          setLoggedIn(false);\n          setProfile(null);\n          setLikedIds(new Set());\n          setCreatedPlaylists([]);\n          setHomeDetail(null);\n          setToast(logoutWarning ?? "已退出登录");\n          await loadFeed();\n        }}\n''',
+          )
+          PY
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend typecheck
+        run: pnpm typecheck
+
+      - name: Frontend build
+        run: pnpm build
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Rust format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
+
+      - name: Rust clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --all-features
+
+      - name: Commit auth boundary fixes
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/App.tsx src-tauri/src/api/mod.rs
+          git diff --cached --check
+          git commit -m "fix: harden auth lifecycle error boundaries"
+          git push origin HEAD:refactor/v0.3-maintenance
