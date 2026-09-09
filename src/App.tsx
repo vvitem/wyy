@@ -23,7 +23,6 @@ import {
   playerToggle,
   playlistTracksManipulate,
   renamePlaylist,
-  resolvePlayUrl,
   setPlaylistSubscribe,
   setSongLike,
 } from "./lib/api";
@@ -63,6 +62,7 @@ import { RecentView } from "./features/RecentView";
 import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
 import { useAudioPreferences } from "./lib/useAudioPreferences";
+import { usePlayUrlCache } from "./lib/usePlayUrlCache";
 import "./App.css";
 
 const emptySnapshot: PlayerSnapshot = {
@@ -114,9 +114,7 @@ function App() {
   const likeBusyRef = useRef(false);
   /** Bumps on every play request — stale async URL resolves must not apply. */
   const playGenRef = useRef(0);
-  /** Prefetched play URLs keyed by track id (next-in-queue warm cache). Cap size. */
-  const urlCacheRef = useRef<Map<string, string>>(new Map());
-  const URL_CACHE_MAX = 6;
+  const { urlCacheRef, prefetchNextUrl } = usePlayUrlCache();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
@@ -399,25 +397,6 @@ function App() {
       setQueue(q);
       queueRef.current = q;
     }
-  }, []);
-
-  const prefetchNextUrl = useCallback((list: Track[], currentId: string | null) => {
-    if (!list.length) return;
-    const i = currentId ? list.findIndex((t) => t.id === currentId) : -1;
-    const next = i >= 0 ? list[i + 1] : list[0];
-    if (!next || urlCacheRef.current.has(next.id)) return;
-    void resolvePlayUrl(next)
-      .then((url) => {
-        if (!url.url) return;
-        const cache = urlCacheRef.current;
-        cache.set(next.id, url.url);
-        while (cache.size > URL_CACHE_MAX) {
-          const oldest = cache.keys().next().value;
-          if (oldest === undefined) break;
-          cache.delete(oldest);
-        }
-      })
-      .catch(() => undefined);
   }, []);
 
   const handleExtendQueue = useCallback(
