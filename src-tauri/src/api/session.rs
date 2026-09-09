@@ -120,3 +120,47 @@ impl CookieBag {
         keys
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn music_u_controls_login_state() {
+        let mut bag = CookieBag::default();
+        assert!(!bag.is_logged_in());
+
+        assert!(bag.merge_set_cookie_line("MUSIC_U=session-token; Path=/"));
+        assert!(bag.is_logged_in());
+        assert!(!bag.merge_set_cookie_line("MUSIC_U=session-token; Path=/"));
+
+        assert!(bag.merge_set_cookie_line("MUSIC_U=; Path=/"));
+        assert!(!bag.is_logged_in());
+    }
+
+    #[test]
+    fn cookie_string_ignores_attributes() {
+        let mut bag = CookieBag::default();
+        assert!(bag.merge_cookie_string(
+            "MUSIC_U=token; Path=/; Domain=.music.163.com; HttpOnly; Secure; __csrf=csrf-token",
+        ));
+
+        assert_eq!(bag.cookies.get("MUSIC_U").map(String::as_str), Some("token"));
+        assert_eq!(bag.csrf(), "csrf-token");
+        assert!(!bag.cookies.contains_key("Path"));
+        assert!(!bag.cookies.contains_key("Domain"));
+    }
+
+    #[test]
+    fn header_value_skips_empty_cookie_values() {
+        let mut bag = CookieBag::default();
+        bag.cookies.insert("MUSIC_U".into(), "token".into());
+        bag.cookies.insert("empty".into(), String::new());
+        bag.cookies.insert("quoted_empty".into(), "\"\"".into());
+
+        let header = bag.header_value().expect("non-empty cookie header");
+        assert!(header.contains("MUSIC_U=token"));
+        assert!(!header.contains("empty="));
+        assert!(!header.contains("quoted_empty="));
+    }
+}
