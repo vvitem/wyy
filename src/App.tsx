@@ -62,6 +62,7 @@ import { usePulseEngine } from "./lib/usePulseEngine";
 import { useAudioPreferences } from "./lib/useAudioPreferences";
 import { useAudioElement } from "./lib/useAudioElement";
 import { useAudioTimeline } from "./lib/useAudioTimeline";
+import { useAudioPlaybackSync } from "./lib/useAudioPlaybackSync";
 import { usePlayUrlCache } from "./lib/usePlayUrlCache";
 import { useQrLogin } from "./lib/useQrLogin";
 import "./App.css";
@@ -249,37 +250,14 @@ function App() {
 
   const pulse = usePulseEngine(!!snapshot.current && snapshot.playing);
 
-  /** Apply a new media URL to the singleton element (never spawn another). */
-  const loadAudioUrl = useCallback(
-    (url: string, autoplay: boolean) => {
-      const el = audioRef.current;
-      if (!el) return;
-      stopAudioElement(el);
-      el.src = url;
-      setPositionMs(0);
-      positionMsRef.current = 0;
-      if (autoplay) {
-        void el.play().catch(() => undefined);
-      }
-    },
-    [stopAudioElement],
-  );
-
-  useEffect(() => {
-    if (!audio || !audioUrl) return;
-    loadAudioUrl(audioUrl, true);
-  }, [audio, audioUrl, loadAudioUrl]);
-
-  useEffect(() => {
-    if (!audio) return;
-    if (snapshot.playing) {
-      if (audio.paused && audio.getAttribute("src")) {
-        void audio.play().catch(() => undefined);
-      }
-    } else {
-      audio.pause();
-    }
-  }, [audio, snapshot.playing]);
+  useAudioPlaybackSync({
+    audio,
+    sourceUrl: audioUrl,
+    playing: snapshot.playing,
+    positionMsRef,
+    stopAudioElement,
+    onPositionMs: setPositionMs,
+  });
 
   const refreshQueue = useCallback(async () => {
     const q = await playerQueue();
