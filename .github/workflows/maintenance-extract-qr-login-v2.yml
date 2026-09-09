@@ -1,0 +1,244 @@
+name: Maintenance Extract QR Login V2
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+    paths:
+      - .github/workflows/maintenance-extract-qr-login-v2.yml
+
+permissions:
+  contents: write
+
+jobs:
+  refactor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Extract QR login hook
+        shell: bash
+        run: |
+          cat > src/lib/useQrLogin.ts <<'EOF'
+          import { useCallback, useEffect, useRef, useState } from "react";
+          import { authQrPoll, authQrStart } from "./api";
+
+          function qrStatusLabel(code: number): string {
+            switch (code) {
+              case 800:
+                return "二维码已过期，请刷新";
+              case 801:
+                return "等待扫码…";
+              case 802:
+                return "已扫码，请在手机上确认";
+              case 803:
+                return "登录成功";
+              case 8821:
+                return "登录被拦截，请刷新二维码";
+              default:
+                return `状态码 ${code}`;
+            }
+          }
+
+          type UseQrLoginOptions = {
+            open: boolean;
+            onAuthenticated: () => Promise<void>;
+            onSuccess: () => void;
+            onClose: () => void;
+          };
+
+          export function useQrLogin({
+            open,
+            onAuthenticated,
+            onSuccess,
+            onClose,
+          }: UseQrLoginOptions) {
+            const [qrSvg, setQrSvg] = useState<string | null>(null);
+            const [qrStatus, setQrStatus] = useState("准备二维码…");
+            const [qrError, setQrError] = useState<string | null>(null);
+            const pollRef = useRef<number | null>(null);
+            const qrGenRef = useRef(0);
+            const startQrRef = useRef<() => Promise<void>>(async () => undefined);
+            const onAuthenticatedRef = useRef(onAuthenticated);
+            const onSuccessRef = useRef(onSuccess);
+            const onCloseRef = useRef(onClose);
+
+            onAuthenticatedRef.current = onAuthenticated;
+            onSuccessRef.current = onSuccess;
+            onCloseRef.current = onClose;
+
+            const stopPoll = useCallback(() => {
+              if (pollRef.current != null) {
+                window.clearInterval(pollRef.current);
+                pollRef.current = null;
+              }
+            }, []);
+
+            const cancelQr = useCallback(() => {
+              qrGenRef.current += 1;
+              stopPoll();
+            }, [stopPoll]);
+
+            const startQr = useCallback(async () => {
+              const gen = ++qrGenRef.current;
+              setQrError(null);
+              setQrStatus("获取二维码…");
+              setQrSvg(null);
+              stopPoll();
+              try {
+                const start = await authQrStart();
+                if (gen !== qrGenRef.current) return;
+                setQrSvg(start.qrSvg);
+                setQrStatus("等待扫码…");
+                let finishing = false;
+                pollRef.current = window.setInterval(async () => {
+                  if (finishing || gen !== qrGenRef.current) return;
+                  try {
+                    const result = await authQrPoll(start.unikey);
+                    if (gen !== qrGenRef.current) return;
+                    setQrStatus(qrStatusLabel(result.code));
+
+                    if (result.code === 800) {
+                      stopPoll();
+                      setQrError("二维码已过期，请刷新");
+                      return;
+                    }
+                    if (result.code === 8821) {
+                      stopPoll();
+                      setQrError(
+                        result.message ||
+                          "登录被风控拦截 (8821)。请点击「刷新二维码」后重试。",
+                      );
+                      return;
+                    }
+                    if (result.code === 803 || result.loggedIn) {
+                      if (!result.loggedIn) {
+                        setQrError(
+                          result.message ||
+                            `扫码成功但会话未建立（cookies: ${result.cookieNames?.join(",") || "无"}）`,
+                        );
+                        stopPoll();
+                        return;
+                      }
+                      finishing = true;
+                      stopPoll();
+                      setQrStatus("登录成功，正在加载…");
+                      onSuccessRef.current();
+                      await onAuthenticatedRef.current();
+                      if (gen !== qrGenRef.current) return;
+                      onCloseRef.current();
+                    }
+                  } catch (error) {
+                    if (gen !== qrGenRef.current) return;
+                    setQrError(error instanceof Error ? error.message : String(error));
+                    stopPoll();
+                  }
+                }, 2000);
+              } catch (error) {
+                if (gen !== qrGenRef.current) return;
+                setQrError(error instanceof Error ? error.message : String(error));
+              }
+            }, [stopPoll]);
+
+            startQrRef.current = startQr;
+
+            useEffect(() => {
+              if (!open) {
+                cancelQr();
+                return;
+              }
+              void startQrRef.current();
+              return () => cancelQr();
+            }, [open, cancelQr]);
+
+            return { qrSvg, qrStatus, qrError, startQr, cancelQr };
+          }
+          EOF
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          app = Path("src/App.tsx")
+          text = app.read_text()
+
+          old_import = "  authQrPoll,\n  authQrStart,\n"
+          if text.count(old_import) != 1:
+              raise SystemExit("QR API imports mismatch")
+          text = text.replace(old_import, "", 1)
+
+          hook_import = 'import { usePlayUrlCache } from "./lib/usePlayUrlCache";\n'
+          if text.count(hook_import) != 1:
+              raise SystemExit("hook import anchor mismatch")
+          text = text.replace(
+              hook_import,
+              hook_import + 'import { useQrLogin } from "./lib/useQrLogin";\n',
+              1,
+          )
+
+          status_start = text.find("function qrStatusLabel(code: number): string {")
+          app_start = text.find("function App()", status_start)
+          if status_start < 0 or app_start < 0:
+              raise SystemExit("qrStatusLabel block not found")
+          text = text[:status_start] + text[app_start:]
+
+          old_qr_state = '''  const [loginOpen, setLoginOpen] = useState(false);\n  const [qrSvg, setQrSvg] = useState<string | null>(null);\n  const [qrUnikey, setQrUnikey] = useState<string | null>(null);\n  const [qrStatus, setQrStatus] = useState("准备二维码…");\n  const [qrError, setQrError] = useState<string | null>(null);\n  const pollRef = useRef<number | null>(null);\n  const qrGenRef = useRef(0);\n  const startQrRef = useRef<() => Promise<void>>(async () => undefined);\n  const queueRef = useRef<Track[]>([]);\n'''
+          new_qr_state = '''  const [loginOpen, setLoginOpen] = useState(false);\n  const queueRef = useRef<Track[]>([]);\n'''
+          if text.count(old_qr_state) != 1:
+              raise SystemExit("QR state block mismatch")
+          text = text.replace(old_qr_state, new_qr_state, 1)
+
+          refresh_end = "  }, [loadLiked, loadCreatedPlaylists, syncAccountRecent]);\n"
+          refresh_pos = text.find(refresh_end)
+          if refresh_pos < 0:
+              raise SystemExit("refreshAuth end not found")
+          insert_pos = refresh_pos + len(refresh_end)
+          qr_hook = '''\n  const handleQrAuthenticated = useCallback(async () => {\n    await refreshAuth();\n    await loadFeed();\n  }, [loadFeed, refreshAuth]);\n\n  const { qrSvg, qrStatus, qrError, startQr, cancelQr } = useQrLogin({\n    open: loginOpen,\n    onAuthenticated: handleQrAuthenticated,\n    onSuccess: () => setToast("登录成功"),\n    onClose: () => setLoginOpen(false),\n  });\n'''
+          text = text[:insert_pos] + qr_hook + text[insert_pos:]
+
+          poll_start = text.find("  const stopPoll = useCallback(() => {")
+          audio_marker = text.find("  // Single HTMLAudioElement for the app lifetime", poll_start)
+          if poll_start < 0 or audio_marker < 0:
+              raise SystemExit("QR polling block boundaries not found")
+          text = text[:poll_start] + text[audio_marker:]
+
+          old_modal_close = '''        onClose={() => {\n          setLoginOpen(false);\n          stopPoll();\n        }}\n        onRefresh={() => void startQr()}\n'''
+          new_modal_close = '''        onClose={() => {\n          cancelQr();\n          setLoginOpen(false);\n        }}\n        onRefresh={() => void startQr()}\n'''
+          if text.count(old_modal_close) != 1:
+              raise SystemExit("LoginModal close block mismatch")
+          text = text.replace(old_modal_close, new_modal_close, 1)
+
+          app.write_text(text)
+          PY
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build frontend
+        run: pnpm build
+
+      - name: Commit QR hook extraction
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/App.tsx src/lib/useQrLogin.ts
+          git diff --cached --check
+          git commit -m "refactor: extract QR login orchestration"
+          git push origin HEAD:refactor/v0.3-maintenance
