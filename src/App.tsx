@@ -95,7 +95,7 @@ function App() {
   const [durationMs, setDurationMs] = useState(0);
   const { volume, setVolume, muted, setMuted, volumeBeforeMute } =
     useAudioPreferences();
-  const { settings, updateSettings } = useAppSettings();
+  const { settings, ready: settingsReady, updateSettings } = useAppSettings();
   const [seeking, setSeeking] = useState(false);
   const seekingRef = useRef(false);
   const positionMsRef = useRef(0);
@@ -700,8 +700,15 @@ function App() {
     setSnapshot((s) => ({ ...s, ...partial }));
   }, []);
 
-  useDesktopIntegration({
+  const { openMiniPlayer } = useDesktopIntegration({
     settings,
+    settingsReady,
+    currentTrack: snapshot.current,
+    playing: snapshot.playing,
+    positionMs,
+    durationMs: durationMs > 0 ? durationMs : snapshot.current?.durationMs || 0,
+    volume,
+    muted,
     onToggle: () => {
       void (async () => {
         const next = await playerToggle();
@@ -711,6 +718,9 @@ function App() {
     },
     onNext: () => void goNext(),
     onPrevious: () => void goPrevious(),
+    onMute: handleToggleMute,
+    onSeek: handleSeek,
+    onDesktopError: setToast,
   });
 
   const goNav = (id: NavId) => {
@@ -886,7 +896,11 @@ function App() {
             />
           ) : null}
           {!homeDetail && nav === "settings" ? (
-            <SettingsView settings={settings} onChange={updateSettings} />
+            <SettingsView
+      settings={settings}
+      onChange={updateSettings}
+      onOpenMiniPlayer={() => void openMiniPlayer()}
+    />
           ) : null}
         </main>
       <PlayerBar
