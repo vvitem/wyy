@@ -294,46 +294,60 @@ function App() {
     [prefetchNextUrl, snapshot.current?.id],
   );
 
+  const applyAdvancedTrack = useCallback(
+    async (
+      next: PlayerSnapshot,
+      gen: number,
+      errorMessage: string,
+      pauseOnError: boolean,
+    ) => {
+      const track = next.current;
+      if (!track || gen !== playGenRef.current) return false;
+      const list = queueRef.current;
+      setPositionMs(0);
+      positionMsRef.current = 0;
+      setDurationMs(track.durationMs || 0);
+      setSnapshot(next);
+      setRecentSongs(pushRecentSong(track));
+
+      try {
+        const cached = urlCacheRef.current.get(track.id);
+        if (cached) {
+          urlCacheRef.current.delete(track.id);
+          setAudioUrl(cached);
+        } else {
+          const { snapshot: played, url } = await playTrack(track, list);
+          if (gen !== playGenRef.current) return false;
+          setSnapshot(played);
+          setAudioUrl(url.url);
+          setDurationMs(played.current?.durationMs || track.durationMs || 0);
+        }
+        prefetchNextUrl(list, track.id);
+        return true;
+      } catch (error) {
+        if (gen !== playGenRef.current) return false;
+        setToast(error instanceof Error ? error.message : errorMessage);
+        if (pauseOnError) {
+          setSnapshot((current) => ({ ...current, playing: false }));
+        }
+        return false;
+      }
+    },
+    [prefetchNextUrl],
+  );
+
   const handleAudioEnded = useCallback(() => {
     void (async () => {
       const gen = ++playGenRef.current;
       const next = await playerNext();
       if (gen !== playGenRef.current) return;
-      const list = queueRef.current;
       if (next?.current) {
-        setPositionMs(0);
-        positionMsRef.current = 0;
-        setDurationMs(next.current.durationMs || 0);
-        setSnapshot(next);
-        setRecentSongs(pushRecentSong(next.current));
-        try {
-          const cached = urlCacheRef.current.get(next.current.id);
-          if (cached) {
-            urlCacheRef.current.delete(next.current.id);
-            setAudioUrl(cached);
-          } else {
-            const { snapshot: played, url } = await playTrack(
-              next.current,
-              list,
-            );
-            if (gen !== playGenRef.current) return;
-            setSnapshot(played);
-            setAudioUrl(url.url);
-            setDurationMs(
-              played.current?.durationMs || next.current.durationMs || 0,
-            );
-          }
-          prefetchNextUrl(list, next.current.id);
-        } catch (error) {
-          if (gen !== playGenRef.current) return;
-          setToast(error instanceof Error ? error.message : "下一首失败");
-          setSnapshot((current) => ({ ...current, playing: false }));
-        }
+        await applyAdvancedTrack(next, gen, "下一首失败", true);
       } else {
         setSnapshot((current) => ({ ...current, playing: false }));
       }
     })();
-  }, [prefetchNextUrl]);
+  }, [applyAdvancedTrack]);
 
   useAudioTimeline({
     audio,
@@ -431,39 +445,21 @@ function App() {
     const next = await playerNext();
     if (gen !== playGenRef.current) return;
     if (next?.current) {
-      setPositionMs(0);
-      positionMsRef.current = 0;
-      setDurationMs(next.current.durationMs || 0);
-      setSnapshot(next);
-      setRecentSongs(pushRecentSong(next.current));
-      try {
-        const list = queueRef.current;
-        const cached = urlCacheRef.current.get(next.current.id);
-        if (cached) {
-          urlCacheRef.current.delete(next.current.id);
-          setAudioUrl(cached);
-        } else {
-          const { snapshot: played, url } = await playTrack(next.current, list);
-          if (gen !== playGenRef.current) return;
-          setSnapshot(played);
-          setAudioUrl(url.url);
-          setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
-        }
-        prefetchNextUrl(list, next.current.id);
-        setRecentSongs(pushRecentSong(next.current));
-      } catch (e) {
-        if (gen !== playGenRef.current) return;
-        setToast(e instanceof Error ? e.message : "下一首失败");
-      }
+      await applyAdvancedTrack(next, gen, "下一首失败", false);
       return;
     }
     const list = queueRef.current;
     if (list.length && snapshot.current) {
-      const i = list.findIndex((t) => t.id === snapshot.current?.id);
-      const n = list[(i + 1) % list.length];
-      await handlePlay(n, list);
+      const i = list.findIndex((track) => track.id === snapshot.current?.id);
+      const fallback = list[(i + 1) % list.length];
+      await handlePlay(fallback, list);
     }
-  }, [handlePlay, prefetchNextUrl, snapshot.current, stopAudioElement]);
+  }, [
+    applyAdvancedTrack,
+    handlePlay,
+    snapshot.current,
+    stopAudioElement,
+  ]);
 
   const goPrevious = useCallback(async () => {
     if (positionMsRef.current > 3000) {
@@ -475,32 +471,9 @@ function App() {
     const next = await playerPrevious();
     if (gen !== playGenRef.current) return;
     if (next?.current) {
-      setPositionMs(0);
-      positionMsRef.current = 0;
-      setDurationMs(next.current.durationMs || 0);
-      setSnapshot(next);
-      setRecentSongs(pushRecentSong(next.current));
-      try {
-        const list = queueRef.current;
-        const cached = urlCacheRef.current.get(next.current.id);
-        if (cached) {
-          urlCacheRef.current.delete(next.current.id);
-          setAudioUrl(cached);
-        } else {
-          const { snapshot: played, url } = await playTrack(next.current, list);
-          if (gen !== playGenRef.current) return;
-          setSnapshot(played);
-          setAudioUrl(url.url);
-          setDurationMs(played.current?.durationMs || next.current.durationMs || 0);
-        }
-        prefetchNextUrl(list, next.current.id);
-        setRecentSongs(pushRecentSong(next.current));
-      } catch (e) {
-        if (gen !== playGenRef.current) return;
-        setToast(e instanceof Error ? e.message : "上一首失败");
-      }
+      await applyAdvancedTrack(next, gen, "上一首失败", false);
     }
-  }, [handleSeek, prefetchNextUrl, stopAudioElement]);
+  }, [applyAdvancedTrack, handleSeek, stopAudioElement]);
 
   const openPlaylist = useCallback(async (p: PlaylistCard) => {
     setRecentPlaylists(pushRecentPlaylist(p));
