@@ -105,7 +105,10 @@ pub async fn download_update(
             .lock()
             .map_err(|_| "更新状态锁已损坏".to_string())?;
         state.bytes = None;
-        state.update.take().ok_or_else(|| "没有待下载的更新".to_string())?
+        state
+            .update
+            .take()
+            .ok_or_else(|| "没有待下载的更新".to_string())?
     };
 
     let progress_app = app.clone();
@@ -186,10 +189,7 @@ mod tests {
     fn resolves_update_channel_placeholder() {
         let url = configured_endpoint("https://updates.example.com/{channel}/latest.json", "beta")
             .expect("valid endpoint");
-        assert_eq!(
-            url.as_str(),
-            "https://updates.example.com/beta/latest.json"
-        );
+        assert_eq!(url.as_str(), "https://updates.example.com/beta/latest.json");
     }
 
     #[test]
