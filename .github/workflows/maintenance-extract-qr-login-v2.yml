@@ -210,6 +210,11 @@ jobs:
               raise SystemExit("LoginModal close block mismatch")
           text = text.replace(old_modal_close, new_modal_close, 1)
 
+          old_unikey_sink = '      <span className="sr-only">{qrUnikey}</span>\n'
+          if text.count(old_unikey_sink) != 1:
+              raise SystemExit("qrUnikey sink mismatch")
+          text = text.replace(old_unikey_sink, "", 1)
+
           app.write_text(text)
           PY
 
