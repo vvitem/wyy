@@ -91,7 +91,7 @@ impl UnblockRuntime {
     }
 
     async fn remember(&self, track_id: String, value: CacheValue) {
-        let ttl = match value {
+        let ttl = match &value {
             CacheValue::Hit(_) => HIT_TTL,
             CacheValue::Miss => MISS_TTL,
         };
@@ -206,7 +206,8 @@ fn candidate_score(track: &Track, candidate: &ResolverCandidate) -> f64 {
 }
 
 fn validate_endpoint(raw: &str) -> Result<url::Url, String> {
-    let url = url::Url::parse(raw.trim()).map_err(|error| format!("灰歌 resolver 地址无效：{error}"))?;
+    let url =
+        url::Url::parse(raw.trim()).map_err(|error| format!("灰歌 resolver 地址无效：{error}"))?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "::1"));
     if url.scheme() != "https" && !(url.scheme() == "http" && local) {
         return Err("灰歌 resolver 必须使用 HTTPS；仅本机 localhost 可使用 HTTP".into());
@@ -215,7 +216,8 @@ fn validate_endpoint(raw: &str) -> Result<url::Url, String> {
 }
 
 fn validate_audio_url(raw: &str) -> Result<String, String> {
-    let url = url::Url::parse(raw).map_err(|error| format!("resolver 返回了无效音频地址：{error}"))?;
+    let url =
+        url::Url::parse(raw).map_err(|error| format!("resolver 返回了无效音频地址：{error}"))?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "::1"));
     if url.scheme() != "https" && !(url.scheme() == "http" && local) {
         return Err("resolver 音频地址必须使用 HTTPS；仅本机 localhost 可使用 HTTP".into());
@@ -223,10 +225,7 @@ fn validate_audio_url(raw: &str) -> Result<String, String> {
     Ok(url.to_string())
 }
 
-async fn resolve_custom(
-    track: &Track,
-    config: &UnblockConfig,
-) -> Result<Option<PlayUrl>, String> {
+async fn resolve_custom(track: &Track, config: &UnblockConfig) -> Result<Option<PlayUrl>, String> {
     if config.custom_resolver_endpoint.trim().is_empty()
         || !config
             .source_priority
@@ -259,7 +258,11 @@ async fn resolve_custom(
         .await
         .map_err(|error| format!("灰歌 resolver 响应无法解析：{error}"))?;
 
-    let threshold = if config.high_confidence_only { 0.90 } else { 0.75 };
+    let threshold = if config.high_confidence_only {
+        0.90
+    } else {
+        0.75
+    };
     let best = response
         .candidates()
         .into_iter()
@@ -303,9 +306,7 @@ async fn fallback_gray(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUr
             Ok(url)
         }
         Ok(None) => {
-            runtime
-                .remember(track.id.clone(), CacheValue::Miss)
-                .await;
+            runtime.remember(track.id.clone(), CacheValue::Miss).await;
             Err("灰歌暂未找到可信回退音源".into())
         }
         Err(error) => Err(error),
