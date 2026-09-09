@@ -1,11 +1,11 @@
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 export type CloseBehavior = "tray" | "quit";
 export type UpdateChannel = "stable" | "beta";
 export type GrayFailureBehavior = "skip" | "stop";
 
 export type AppSettings = {
-  version: 2;
+  version: 3;
   general: {
     trayEnabled: boolean;
     closeBehavior: CloseBehavior;
@@ -74,7 +74,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   unblock: {
     enabled: true,
     highConfidenceOnly: true,
-    sourcePriority: ["official", "custom"],
+    sourcePriority: ["pyncmd", "kugou", "kuwo", "custom"],
     customResolverEndpoint: "",
     failureBehavior: "skip",
   },
@@ -94,6 +94,35 @@ function bool(value: unknown, fallback: boolean) {
 
 function text(value: unknown, fallback: string) {
   return typeof value === "string" ? value.trim() : fallback;
+}
+
+function sourcePriorityForVersion(root: UnknownRecord, unblock: UnknownRecord) {
+  const incomingVersion =
+    typeof root.version === "number" && Number.isFinite(root.version)
+      ? root.version
+      : 0;
+  const incoming = Array.isArray(unblock.sourcePriority)
+    ? unblock.sourcePriority.filter(
+        (item): item is string => typeof item === "string" && !!item.trim(),
+      )
+    : [];
+
+  // v1/v2 shipped with ["official", "custom"]. Official is no longer a
+  // fallback provider (it is always tried first), so transparently migrate that
+  // old default to the new built-in provider chain. Preserve genuinely custom
+  // source lists instead of rewriting user intent.
+  if (
+    incomingVersion < 3 &&
+    incoming.length === 2 &&
+    incoming[0]?.toLowerCase() === "official" &&
+    incoming[1]?.toLowerCase() === "custom"
+  ) {
+    return [...DEFAULT_SETTINGS.unblock.sourcePriority];
+  }
+
+  return incoming.length > 0
+    ? [...incoming]
+    : [...DEFAULT_SETTINGS.unblock.sourcePriority];
 }
 
 export function migrateAppSettings(value: unknown): AppSettings {
@@ -116,11 +145,7 @@ export function migrateAppSettings(value: unknown): AppSettings {
   const rawFailureBehavior = unblock.failureBehavior;
   const failureBehavior: GrayFailureBehavior =
     rawFailureBehavior === "stop" ? "stop" : "skip";
-  const sourcePriority = Array.isArray(unblock.sourcePriority)
-    ? unblock.sourcePriority.filter(
-        (item): item is string => typeof item === "string" && !!item.trim(),
-      )
-    : DEFAULT_SETTINGS.unblock.sourcePriority;
+  const sourcePriority = sourcePriorityForVersion(root, unblock);
 
   return {
     version: SETTINGS_VERSION,
@@ -178,10 +203,7 @@ export function migrateAppSettings(value: unknown): AppSettings {
         unblock.highConfidenceOnly,
         DEFAULT_SETTINGS.unblock.highConfidenceOnly,
       ),
-      sourcePriority:
-        sourcePriority.length > 0
-          ? [...sourcePriority]
-          : [...DEFAULT_SETTINGS.unblock.sourcePriority],
+      sourcePriority,
       customResolverEndpoint: text(
         unblock.customResolverEndpoint,
         DEFAULT_SETTINGS.unblock.customResolverEndpoint,
