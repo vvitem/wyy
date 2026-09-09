@@ -2,12 +2,12 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// Prepare the directory used for persisted authentication cookies.
+/// Prepare the directory used for persisted authentication state.
 ///
 /// On Unix-like systems the directory is private to the current user (0700)
-/// and an existing cookie file is restricted to owner read/write (0600).
-/// Windows ACLs are left to the per-user application data directory; a future
-/// migration can move the login secret into the platform credential store.
+/// and an existing cookie fallback file is restricted to owner read/write
+/// (0600). Native credential storage and legacy cookie migration are handled
+/// by `api::session`; this helper protects the legacy/fallback file path.
 pub fn prepare_cookie_path(path: &Path) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
