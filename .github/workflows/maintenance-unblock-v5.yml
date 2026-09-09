@@ -32,6 +32,16 @@ jobs:
           p.write_text(text, encoding='utf-8')
           PY
           python3 .github/scripts/apply-unblock-v5.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src-tauri/src/unblock/advanced.rs')
+          text = p.read_text(encoding='utf-8')
+          old = "fn valid_mixin_char(value: &char) -> bool {\n    !matches!(value, '!'..='/' | ':'..='@' | '['..='`' | '{'..='~')\n}"
+          new = "fn valid_mixin_char(value: &char) -> bool {\n    value.is_ascii_alphanumeric()\n}"
+          if text.count(old) != 1:
+              raise SystemExit(f'valid_mixin_char anchor count={text.count(old)}')
+          p.write_text(text.replace(old, new, 1), encoding='utf-8')
+          PY
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
