@@ -240,7 +240,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  width: 100%;
+  flex: 1;
 }
 
 .account-dock__avatar {
@@ -284,7 +284,8 @@
 }
 
 .account-dock__login {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 10px 14px;
   border-radius: var(--radius-pill);
   background: var(--accent);
@@ -295,4 +296,24 @@
 
 .account-dock__login:hover {
   filter: brightness(1.06);
+}
+
+
+.account-dock__settings {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  margin-left: 10px;
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  background: transparent;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.account-dock__settings:hover,
+.account-dock__settings.is-active {
+  color: var(--ink);
+  background: var(--surface-2);
 }

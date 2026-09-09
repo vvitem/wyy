@@ -4,6 +4,8 @@ mod api;
 mod auth;
 mod commands;
 mod crypto;
+#[cfg(desktop)]
+mod desktop;
 mod models;
 mod player;
 mod session_security;
@@ -41,6 +43,12 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_store::Builder::default().build())
+        .setup(|app| {
+            #[cfg(desktop)]
+            desktop::setup_tray(app)?;
+            Ok(())
+        })
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             commands::get_home_feed,

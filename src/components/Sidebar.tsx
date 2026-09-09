@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { IconPlus } from "./Icon";
+import { IconPlus, IconSliders } from "./Icon";
 import { normalizeCoverUrl, sizedCoverUrl } from "../lib/coverUrl";
 import type { PlaylistCard } from "../lib/types";
 import "./Sidebar.css";
 
-export type NavId = "daily" | "home" | "fm" | "library" | "cloud" | "recent";
+export type NavId = "daily" | "home" | "fm" | "library" | "cloud" | "recent" | "settings";
 
 export interface UserProfile {
   userId: string;
@@ -28,6 +28,8 @@ interface AccountDockProps {
   profile: UserProfile | null;
   onLogin: () => void;
   onLogout: () => void;
+  onSettings: () => void;
+  settingsActive?: boolean;
 }
 
 const items: { id: NavId; label: string; hint: string }[] = [
@@ -197,6 +199,8 @@ export function AccountDock({
   profile,
   onLogin,
   onLogout,
+  onSettings,
+  settingsActive = false,
 }: AccountDockProps) {
   return (
     <div className="account-dock" aria-label="账号">
@@ -230,6 +234,16 @@ export function AccountDock({
           扫码登录
         </button>
       )}
+      <button
+        type="button"
+        className={`account-dock__settings ${settingsActive ? "is-active" : ""}`}
+        onClick={onSettings}
+        aria-label="设置"
+        aria-pressed={settingsActive}
+        title="设置"
+      >
+        <IconSliders size={17} />
+      </button>
     </div>
   );
 }

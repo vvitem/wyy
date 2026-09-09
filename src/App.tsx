@@ -57,6 +57,7 @@ import { FmView } from "./features/FmView";
 import { LibraryView } from "./features/LibraryView";
 import { CloudView } from "./features/CloudView";
 import { RecentView } from "./features/RecentView";
+import { SettingsView } from "./features/SettingsView";
 import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
 import { useAudioPreferences } from "./lib/useAudioPreferences";
@@ -65,6 +66,8 @@ import { useAudioTimeline } from "./lib/useAudioTimeline";
 import { useAudioPlaybackSync } from "./lib/useAudioPlaybackSync";
 import { usePlayUrlCache } from "./lib/usePlayUrlCache";
 import { useQrLogin } from "./lib/useQrLogin";
+import { useAppSettings } from "./lib/useAppSettings";
+import { useDesktopIntegration } from "./lib/useDesktopIntegration";
 import "./App.css";
 
 const emptySnapshot: PlayerSnapshot = {
@@ -92,6 +95,7 @@ function App() {
   const [durationMs, setDurationMs] = useState(0);
   const { volume, setVolume, muted, setMuted, volumeBeforeMute } =
     useAudioPreferences();
+  const { settings, updateSettings } = useAppSettings();
   const [seeking, setSeeking] = useState(false);
   const seekingRef = useRef(false);
   const positionMsRef = useRef(0);
@@ -696,6 +700,19 @@ function App() {
     setSnapshot((s) => ({ ...s, ...partial }));
   }, []);
 
+  useDesktopIntegration({
+    settings,
+    onToggle: () => {
+      void (async () => {
+        const next = await playerToggle();
+        if (next) setSnapshot(next);
+        else setSnapshot((current) => ({ ...current, playing: !current.playing }));
+      })();
+    },
+    onNext: () => void goNext(),
+    onPrevious: () => void goPrevious(),
+  });
+
   const goNav = (id: NavId) => {
     setNav(id);
     setHomeDetail(null);
@@ -868,6 +885,9 @@ function App() {
               onToggleLike={(t) => void handleToggleLike(t)}
             />
           ) : null}
+          {!homeDetail && nav === "settings" ? (
+            <SettingsView settings={settings} onChange={updateSettings} />
+          ) : null}
         </main>
       <PlayerBar
         snapshot={snapshot}
@@ -923,6 +943,8 @@ function App() {
         loggedIn={loggedIn}
         profile={profile}
         onLogin={() => setLoginOpen(true)}
+        onSettings={() => goNav("settings")}
+        settingsActive={nav === "settings"}
         onLogout={async () => {
           let logoutWarning: string | null = null;
           try {
