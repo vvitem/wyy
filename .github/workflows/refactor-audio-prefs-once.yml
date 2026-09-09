@@ -23,46 +23,51 @@ jobs:
         shell: python
         run: |
           from pathlib import Path
-          import re
 
           path = Path("src/App.tsx")
           text = path.read_text()
 
-          import_old = 'import { usePulseEngine } from "./lib/usePulseEngine";\n'
-          import_new = import_old + 'import { useAudioPreferences } from "./lib/useAudioPreferences";\n'
-          if text.count(import_old) != 1:
+          import_anchor = 'import { usePulseEngine } from "./lib/usePulseEngine";'
+          if text.count(import_anchor) != 1:
               raise SystemExit("audio import anchor is not unique")
-          text = text.replace(import_old, import_new, 1)
-
-          state_pattern = re.compile(
-              r'  const \[volume, setVolume\] = useState\(\(\) => \{.*?'
-              r'  const \[seeking, setSeeking\] = useState\(false\);',
-              re.S,
+          text = text.replace(
+              import_anchor,
+              import_anchor + '\nimport { useAudioPreferences } from "./lib/useAudioPreferences";',
+              1,
           )
-          state_new = (
-              '  const { volume, setVolume, muted, setMuted, volumeBeforeMute } =\n'
-              '    useAudioPreferences();\n'
-              '  const [seeking, setSeeking] = useState(false);'
-          )
-          text, count = state_pattern.subn(state_new, text, count=1)
-          if count != 1:
-              raise SystemExit(f"expected one volume/mute state section, found {count}")
 
-          mute_ref = '  const volumeBeforeMute = useRef(0.3);\n'
+          state_start_marker = '  const [volume, setVolume] = useState'
+          state_end_marker = '  const [seeking, setSeeking] = useState(false);'
+          if text.count(state_start_marker) != 1 or text.count(state_end_marker) != 1:
+              raise SystemExit("volume/mute state anchors are not unique")
+          state_start = text.index(state_start_marker)
+          state_end = text.index(state_end_marker, state_start) + len(state_end_marker)
+          text = (
+              text[:state_start]
+              + '  const { volume, setVolume, muted, setMuted, volumeBeforeMute } =\n'
+              + '    useAudioPreferences();\n'
+              + state_end_marker
+              + text[state_end:]
+          )
+
+          mute_ref = '  const volumeBeforeMute = useRef(0.3);'
           if text.count(mute_ref) != 1:
               raise SystemExit("mute-volume ref anchor is not unique")
           text = text.replace(mute_ref, '', 1)
 
-          persist_pattern = re.compile(
-              r'  useEffect\(\(\) => \{\n'
-              r'    try \{\n'
-              r'      localStorage\.setItem\("wyyyy\.volume".*?'
-              r'  \}, \[volume, muted\]\);\n\n',
-              re.S,
-          )
-          text, count = persist_pattern.subn('', text, count=1)
-          if count != 1:
-              raise SystemExit(f"expected one preference persistence effect, found {count}")
+          persist_key = 'localStorage.setItem("wyyyy.volume"'
+          if text.count(persist_key) != 1:
+              raise SystemExit("preference persistence anchor is not unique")
+          key_pos = text.index(persist_key)
+          effect_start = text.rfind('  useEffect(() => {', 0, key_pos)
+          effect_end_marker = '  }, [volume, muted]);'
+          effect_end = text.find(effect_end_marker, key_pos)
+          if effect_start < 0 or effect_end < 0:
+              raise SystemExit("could not resolve preference effect boundaries")
+          effect_end += len(effect_end_marker)
+          while effect_end < len(text) and text[effect_end] in '\r\n':
+              effect_end += 1
+          text = text[:effect_start] + text[effect_end:]
 
           path.write_text(text)
 
