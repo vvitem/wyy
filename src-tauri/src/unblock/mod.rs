@@ -10,12 +10,9 @@ use thiserror::Error;
 pub enum UnblockError {
     #[error("no matching source for “{0}”")]
     NoMatch(String),
-    #[error("all sources failed")]
-    AllFailed,
 }
 
 pub trait UnblockSource: Send + Sync {
-    fn name(&self) -> &'static str;
     fn resolve(&self, track: &Track) -> Result<PlayUrl, UnblockError>;
 }
 
@@ -24,10 +21,6 @@ pub trait UnblockSource: Send + Sync {
 pub struct StubSource;
 
 impl UnblockSource for StubSource {
-    fn name(&self) -> &'static str {
-        "stub"
-    }
-
     fn resolve(&self, track: &Track) -> Result<PlayUrl, UnblockError> {
         Err(UnblockError::NoMatch(track.name.clone()))
     }

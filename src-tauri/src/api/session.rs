@@ -28,24 +28,6 @@ impl CookieBag {
         std::fs::write(path, raw).map_err(|e| ApiError::Io(e.to_string()))
     }
 
-    pub fn header_value(&self) -> Option<String> {
-        if self.cookies.is_empty() {
-            return None;
-        }
-        let mut parts = Vec::new();
-        for (k, v) in &self.cookies {
-            if v.is_empty() || v == "\"\"" {
-                continue;
-            }
-            parts.push(format!("{k}={v}"));
-        }
-        if parts.is_empty() {
-            None
-        } else {
-            Some(parts.join("; "))
-        }
-    }
-
     pub fn csrf(&self) -> String {
         self.cookies.get("__csrf").cloned().unwrap_or_default()
     }
@@ -293,19 +275,6 @@ mod tests {
         assert_eq!(bag.csrf(), "csrf-token");
         assert!(!bag.cookies.contains_key("Path"));
         assert!(!bag.cookies.contains_key("Domain"));
-    }
-
-    #[test]
-    fn header_value_skips_empty_cookie_values() {
-        let mut bag = CookieBag::default();
-        bag.cookies.insert("MUSIC_U".into(), "token".into());
-        bag.cookies.insert("empty".into(), String::new());
-        bag.cookies.insert("quoted_empty".into(), "\"\"".into());
-
-        let header = bag.header_value().expect("non-empty cookie header");
-        assert!(header.contains("MUSIC_U=token"));
-        assert!(!header.contains("empty="));
-        assert!(!header.contains("quoted_empty="));
     }
 
     #[test]

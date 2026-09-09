@@ -18,16 +18,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use thiserror::Error;
 
-/// Empty home — never invent fake tracks.
-pub fn empty_home_feed() -> HomeFeed {
-    HomeFeed {
-        source: "empty".into(),
-        daily: vec![],
-        playlists: vec![],
-        radar: vec![],
-    }
-}
-
 const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
 #[derive(Debug, Error)]
