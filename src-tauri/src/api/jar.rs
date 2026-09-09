@@ -1,6 +1,6 @@
 //! Sync cookies via reqwest's Jar (headers alone often omit Set-Cookie).
 
-use crate::api::CookieBag;
+use super::session::CookieBag;
 use reqwest::cookie::{CookieStore, Jar};
 use reqwest::Url;
 use std::sync::Arc;
