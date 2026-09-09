@@ -60,6 +60,7 @@ import { RecentView } from "./features/RecentView";
 import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
 import { useAudioPreferences } from "./lib/useAudioPreferences";
+import { useAudioElement } from "./lib/useAudioElement";
 import { usePlayUrlCache } from "./lib/usePlayUrlCache";
 import { useQrLogin } from "./lib/useQrLogin";
 import "./App.css";
@@ -97,8 +98,13 @@ function App() {
   /** Bumps on every play request — stale async URL resolves must not apply. */
   const playGenRef = useRef(0);
   const { urlCacheRef, prefetchNextUrl } = usePlayUrlCache();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
+  const { audio, audioRef, stopAudioElement } = useAudioElement({
+    volume,
+    muted,
+    onDispose: () => {
+      playGenRef.current += 1;
+    },
+  });
 
   const [loggedIn, setLoggedIn] = useState(false);
   const [profile, setProfile] = useState<AccountProfile | null>(null);
@@ -240,39 +246,7 @@ function App() {
     queueRef.current = queue;
   }, [queue]);
 
-  // Single HTMLAudioElement for the app lifetime — always pause+detach on cleanup
-  // so Strict Mode remount / HMR cannot leave orphan streams playing.
-  useEffect(() => {
-    if (typeof Audio === "undefined") return;
-    const el = new Audio();
-    el.preload = "metadata";
-    audioRef.current = el;
-    setAudio(el);
-    return () => {
-      playGenRef.current += 1;
-      el.pause();
-      el.removeAttribute("src");
-      el.load();
-      if (audioRef.current === el) audioRef.current = null;
-      setAudio(null);
-    };
-  }, []);
-
   const pulse = usePulseEngine(!!snapshot.current && snapshot.playing);
-
-  useEffect(() => {
-    if (!audio) return;
-    audio.volume = muted ? 0 : volume;
-  }, [audio, volume, muted]);
-
-  const stopAudioElement = useCallback((el: HTMLAudioElement) => {
-    el.pause();
-    try {
-      el.currentTime = 0;
-    } catch {
-      /* ignore */
-    }
-  }, []);
 
   /** Apply a new media URL to the singleton element (never spawn another). */
   const loadAudioUrl = useCallback(
