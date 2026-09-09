@@ -36,10 +36,10 @@ jobs:
           from pathlib import Path
           p = Path('src-tauri/src/unblock/advanced.rs')
           text = p.read_text(encoding='utf-8')
-          old = "fn valid_mixin_char(value: &char) -> bool {\n    !matches!(value, '!'..='/' | ':'..='@' | '['..='`' | '{'..='~')\n}"
-          new = "fn valid_mixin_char(value: &char) -> bool {\n    value.is_ascii_alphanumeric()\n}"
+          old = ".filter(|ch| !matches!(ch, '!'..='/' | ':'..='@' | '['..='`' | '{'..='~'))"
+          new = ".filter(|ch| ch.is_ascii_alphanumeric())"
           if text.count(old) != 1:
-              raise SystemExit(f'valid_mixin_char anchor count={text.count(old)}')
+              raise SystemExit(f'WBI filter anchor count={text.count(old)}')
           p.write_text(text.replace(old, new, 1), encoding='utf-8')
           PY
 
