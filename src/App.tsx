@@ -212,7 +212,17 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      await refreshAuth();
+      try {
+        await refreshAuth();
+      } catch (error) {
+        if (!cancelled) {
+          setToast(
+            error instanceof Error
+              ? `登录状态读取失败：${error.message}`
+              : "登录状态读取失败",
+          );
+        }
+      }
       if (!cancelled) await loadFeed();
     })();
     return () => {
@@ -1010,12 +1020,21 @@ function App() {
         profile={profile}
         onLogin={() => setLoginOpen(true)}
         onLogout={async () => {
-          await authLogout();
+          let logoutWarning: string | null = null;
+          try {
+            await authLogout();
+          } catch (error) {
+            logoutWarning =
+              error instanceof Error
+                ? `已退出当前会话，但本地凭据清理失败：${error.message}`
+                : "已退出当前会话，但本地凭据清理失败";
+          }
           setLoggedIn(false);
           setProfile(null);
           setLikedIds(new Set());
-          setToast("已退出登录");
+          setCreatedPlaylists([]);
           setHomeDetail(null);
+          setToast(logoutWarning ?? "已退出登录");
           await loadFeed();
         }}
       />

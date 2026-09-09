@@ -114,14 +114,20 @@ impl NeteaseClient {
 
     pub fn clear_session(&self) -> Result<(), ApiError> {
         // Block new transport snapshots while invalidating the current session epoch.
+        // Rebuild transport even when persisting the cleared cookie bag fails: the
+        // in-memory session must never keep using a jar from the logged-out epoch.
         let mut transport = self.transport.write();
-        let (cookies, generation) = {
+        let (cookies, generation, persist_result) = {
             let mut session = self.session.lock();
-            session.clear()?;
-            (session.cookie_snapshot(), session.generation())
+            let persist_result = session.clear();
+            (
+                session.cookie_snapshot(),
+                session.generation(),
+                persist_result,
+            )
         };
         *transport = Transport::new(&cookies, generation);
-        Ok(())
+        persist_result
     }
 
     /// Inject web-client cookie flags NetEase expects before QR / weapi calls.
