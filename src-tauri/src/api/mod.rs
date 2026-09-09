@@ -17,6 +17,7 @@ use session::{new_jar, seed_jar_from_bag, CookieBag, SessionState};
 use std::path::PathBuf;
 use std::sync::Arc;
 use thiserror::Error;
+use tokio::sync::Mutex as AsyncMutex;
 
 const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
@@ -37,10 +38,11 @@ pub enum ApiError {
 struct Transport {
     http: reqwest::Client,
     jar: Arc<Jar>,
+    generation: u64,
 }
 
 impl Transport {
-    fn new(cookies: &CookieBag) -> Self {
+    fn new(cookies: &CookieBag, generation: u64) -> Self {
         let jar = new_jar();
         seed_jar_from_bag(&jar, cookies);
         let http = reqwest::Client::builder()
@@ -50,28 +52,43 @@ impl Transport {
             .redirect(reqwest::redirect::Policy::limited(5))
             .build()
             .expect("http client");
-        Self { http, jar }
+        Self {
+            http,
+            jar,
+            generation,
+        }
     }
 }
 
 pub struct NeteaseClient {
     transport: RwLock<Transport>,
     session: Mutex<SessionState>,
+    anonymous_init: AsyncMutex<()>,
 }
 
 impl NeteaseClient {
     pub fn new(cookie_path: PathBuf) -> Self {
         let session = SessionState::new(cookie_path);
-        let transport = Transport::new(&session.cookie_snapshot());
+        let generation = session.generation();
+        let transport = Transport::new(&session.cookie_snapshot(), generation);
         Self {
             transport: RwLock::new(transport),
             session: Mutex::new(session),
+            anonymous_init: AsyncMutex::new(()),
         }
     }
 
-    fn transport_snapshot(&self) -> (reqwest::Client, Arc<Jar>) {
+    fn transport_snapshot(&self) -> (reqwest::Client, Arc<Jar>, u64) {
         let transport = self.transport.read();
-        (transport.http.clone(), transport.jar.clone())
+        (
+            transport.http.clone(),
+            transport.jar.clone(),
+            transport.generation,
+        )
+    }
+
+    fn session_generation(&self) -> u64 {
+        self.session.lock().generation()
     }
 
     pub fn logged_in(&self) -> bool {
@@ -90,13 +107,15 @@ impl NeteaseClient {
         self.session.lock().save_now()
     }
 
-    pub fn clear_session(&mut self) -> Result<(), ApiError> {
-        let cookies = {
+    pub fn clear_session(&self) -> Result<(), ApiError> {
+        // Block new transport snapshots while invalidating the current session epoch.
+        let mut transport = self.transport.write();
+        let (cookies, generation) = {
             let mut session = self.session.lock();
             session.clear()?;
-            session.cookie_snapshot()
+            (session.cookie_snapshot(), session.generation())
         };
-        *self.transport.write() = Transport::new(&cookies);
+        *transport = Transport::new(&cookies, generation);
         Ok(())
     }
 
@@ -109,9 +128,25 @@ impl NeteaseClient {
     /// Anonymous device registration — required before QR login on many accounts (avoids 8821).
     pub async fn ensure_anonymous(&self) -> Result<(), ApiError> {
         self.ensure_client_cookies();
-        if self.session.lock().contains_cookie("MUSIC_A") || self.logged_in() {
+        let ready = {
+            let session = self.session.lock();
+            session.contains_cookie("MUSIC_A") || session.logged_in()
+        };
+        if ready {
             return Ok(());
         }
+
+        // Only anonymous bootstrap is serialized. Normal API calls stay concurrent.
+        let _anonymous_guard = self.anonymous_init.lock().await;
+        self.ensure_client_cookies();
+        let ready = {
+            let session = self.session.lock();
+            session.contains_cookie("MUSIC_A") || session.logged_in()
+        };
+        if ready {
+            return Ok(());
+        }
+
         let device_id = format!("{:x}", rand::random::<u128>());
         let username = anon_username(&device_id);
         let json = self
@@ -174,7 +209,7 @@ impl NeteaseClient {
             format!("{url}?csrf_token={csrf}")
         };
 
-        let (http, jar) = self.transport_snapshot();
+        let (http, jar, generation) = self.transport_snapshot();
         let res = http
             .post(&url)
             .headers(self.base_headers())
@@ -192,7 +227,7 @@ impl NeteaseClient {
         let response_cookie = json.get("cookie").and_then(|c| c.as_str());
         self.session
             .lock()
-            .merge_response(&headers, &jar, response_cookie);
+            .merge_response(generation, &headers, &jar, response_cookie);
 
         let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
         eprintln!(
@@ -210,7 +245,7 @@ impl NeteaseClient {
         let form = format!("params={}", urlencoding::encode(&params));
         let path = api_path.trim_start_matches("/api/");
         let url = format!("https://interface.music.163.com/eapi/{path}");
-        let (http, jar) = self.transport_snapshot();
+        let (http, jar, generation) = self.transport_snapshot();
         let res = http
             .post(&url)
             .headers(self.base_headers())
@@ -226,11 +261,11 @@ impl NeteaseClient {
         let response_cookie = json.get("cookie").and_then(|c| c.as_str());
         self.session
             .lock()
-            .merge_response(&headers, &jar, response_cookie);
+            .merge_response(generation, &headers, &jar, response_cookie);
         Ok(json)
     }
 
-    pub async fn qr_unikey(&mut self) -> Result<String, ApiError> {
+    pub async fn qr_unikey(&self) -> Result<String, ApiError> {
         let _ = self.ensure_anonymous().await;
         self.ensure_client_cookies();
         let json = self
@@ -246,8 +281,9 @@ impl NeteaseClient {
             .ok_or_else(|| ApiError::Parse("missing unikey".into()))
     }
 
-    pub async fn qr_check(&mut self, key: &str) -> Result<QrCheckResult, ApiError> {
+    pub async fn qr_check(&self, key: &str) -> Result<QrCheckResult, ApiError> {
         self.ensure_client_cookies();
+        let request_generation = self.session_generation();
         let json = self
             .weapi_post(
                 "/weapi/login/qrcode/client/login",
@@ -255,6 +291,14 @@ impl NeteaseClient {
             )
             .await?;
         let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+        if self.session_generation() != request_generation {
+            return Ok(QrCheckResult {
+                code,
+                message: "登录状态已变更，请重新扫码".into(),
+                logged_in: false,
+                cookie_names: self.cookie_names(),
+            });
+        }
         let mut message = json
             .get("message")
             .and_then(|m| m.as_str())
@@ -297,7 +341,7 @@ impl NeteaseClient {
         })
     }
 
-    pub async fn account_profile(&mut self) -> Result<Option<AccountProfile>, ApiError> {
+    pub async fn account_profile(&self) -> Result<Option<AccountProfile>, ApiError> {
         if !self.logged_in() {
             return Ok(None);
         }
@@ -336,7 +380,7 @@ impl NeteaseClient {
         }))
     }
 
-    pub async fn home_feed(&mut self) -> Result<HomeFeed, ApiError> {
+    pub async fn home_feed(&self) -> Result<HomeFeed, ApiError> {
         // Public playlist endpoints work with anonymous cookies; daily songs need login.
         let _ = self.ensure_anonymous().await;
         self.ensure_client_cookies();
@@ -439,7 +483,7 @@ impl NeteaseClient {
     }
 
     pub async fn playlist_detail(
-        &mut self,
+        &self,
         id: &str,
     ) -> Result<crate::models::PlaylistDetail, ApiError> {
         let pid: i64 = id
@@ -506,7 +550,7 @@ impl NeteaseClient {
         })
     }
 
-    pub async fn songs_detail(&mut self, ids: &[i64]) -> Result<Vec<Track>, ApiError> {
+    pub async fn songs_detail(&self, ids: &[i64]) -> Result<Vec<Track>, ApiError> {
         let c: Vec<Value> = ids.iter().map(|id| json!({ "id": id })).collect();
         let json = self
             .weapi_post(
@@ -526,7 +570,7 @@ impl NeteaseClient {
     }
 
     pub async fn search_songs(
-        &mut self,
+        &self,
         keyword: &str,
         limit: u32,
         offset: u32,
@@ -554,7 +598,7 @@ impl NeteaseClient {
 
     /// Cloud search playlists (`type` 1000).
     pub async fn search_playlists(
-        &mut self,
+        &self,
         keyword: &str,
         limit: u32,
         offset: u32,
@@ -580,7 +624,7 @@ impl NeteaseClient {
             .unwrap_or_default())
     }
 
-    pub async fn fm_get(&mut self) -> Result<Vec<Track>, ApiError> {
+    pub async fn fm_get(&self) -> Result<Vec<Track>, ApiError> {
         let json = self.weapi_post("/weapi/v1/radio/get", json!({})).await?;
         let data = json.get("data").and_then(|d| d.as_array());
         Ok(data
@@ -588,7 +632,7 @@ impl NeteaseClient {
             .unwrap_or_default())
     }
 
-    pub async fn fm_trash(&mut self, song_id: &str) -> Result<(), ApiError> {
+    pub async fn fm_trash(&self, song_id: &str) -> Result<(), ApiError> {
         let id: i64 = song_id
             .parse()
             .map_err(|_| ApiError::Parse("bad id".into()))?;
@@ -601,7 +645,7 @@ impl NeteaseClient {
         Ok(())
     }
 
-    pub async fn user_playlists(&mut self, uid: &str) -> Result<Vec<PlaylistCard>, ApiError> {
+    pub async fn user_playlists(&self, uid: &str) -> Result<Vec<PlaylistCard>, ApiError> {
         let uid: i64 = uid.parse().map_err(|_| ApiError::Parse("bad uid".into()))?;
         let json = self
             .weapi_post(
@@ -639,7 +683,7 @@ impl NeteaseClient {
     /// Subscribe / unsubscribe a playlist.
     /// Official weapi uses separate paths — not a `t` body flag.
     pub async fn playlist_subscribe(
-        &mut self,
+        &self,
         playlist_id: &str,
         subscribe: bool,
     ) -> Result<(), ApiError> {
@@ -667,7 +711,7 @@ impl NeteaseClient {
     /// Add or remove tracks on a playlist (`/weapi/playlist/manipulate/tracks`).
     /// NeteaseCloudMusicApi shape: `op`, `pid`, `trackIds` (JSON string), `imme`.
     pub async fn playlist_tracks_manipulate(
-        &mut self,
+        &self,
         op: &str,
         playlist_id: &str,
         track_ids: &[String],
@@ -732,7 +776,7 @@ impl NeteaseClient {
     }
 
     /// Create a new playlist. Returns the created card when possible.
-    pub async fn playlist_create(&mut self, name: &str) -> Result<PlaylistCard, ApiError> {
+    pub async fn playlist_create(&self, name: &str) -> Result<PlaylistCard, ApiError> {
         let name = name.trim();
         if name.is_empty() {
             return Err(ApiError::Parse("empty playlist name".into()));
@@ -774,7 +818,7 @@ impl NeteaseClient {
 
     /// Rename a playlist (`/weapi/playlist/update/name`).
     pub async fn playlist_update_name(
-        &mut self,
+        &self,
         playlist_id: &str,
         name: &str,
     ) -> Result<(), ApiError> {
@@ -804,7 +848,7 @@ impl NeteaseClient {
     }
 
     /// Recent play — songs (`/weapi/play-record/song/list`).
-    pub async fn record_recent_songs(&mut self, limit: u32) -> Result<Vec<Track>, ApiError> {
+    pub async fn record_recent_songs(&self, limit: u32) -> Result<Vec<Track>, ApiError> {
         let limit = limit.clamp(1, 100);
         let json = self
             .weapi_post("/weapi/play-record/song/list", json!({ "limit": limit }))
@@ -822,10 +866,7 @@ impl NeteaseClient {
     }
 
     /// Recent play — playlists (`/weapi/play-record/playlist/list`).
-    pub async fn record_recent_playlists(
-        &mut self,
-        limit: u32,
-    ) -> Result<Vec<PlaylistCard>, ApiError> {
+    pub async fn record_recent_playlists(&self, limit: u32) -> Result<Vec<PlaylistCard>, ApiError> {
         let limit = limit.clamp(1, 100);
         let json = self
             .weapi_post(
@@ -846,7 +887,7 @@ impl NeteaseClient {
     }
 
     /// Liked song ids for the given user (`/likelist`).
-    pub async fn liked_ids(&mut self, uid: &str) -> Result<Vec<String>, ApiError> {
+    pub async fn liked_ids(&self, uid: &str) -> Result<Vec<String>, ApiError> {
         let uid: i64 = uid.parse().map_err(|_| ApiError::Parse("bad uid".into()))?;
         let json = self
             .weapi_post("/weapi/song/like/get", json!({ "uid": uid }))
@@ -869,7 +910,7 @@ impl NeteaseClient {
     }
 
     /// Like / unlike a track (`/like`).
-    pub async fn set_like(&mut self, track_id: &str, like: bool) -> Result<(), ApiError> {
+    pub async fn set_like(&self, track_id: &str, like: bool) -> Result<(), ApiError> {
         let id: i64 = track_id
             .parse()
             .map_err(|_| ApiError::Parse("bad track id".into()))?;
@@ -900,7 +941,7 @@ impl NeteaseClient {
 
     /// Song comments (`/comment/music`).
     pub async fn song_comments(
-        &mut self,
+        &self,
         track_id: &str,
         limit: u32,
         offset: u32,
@@ -961,7 +1002,7 @@ impl NeteaseClient {
     }
 
     pub async fn cloud_songs(
-        &mut self,
+        &self,
         limit: u32,
         offset: u32,
     ) -> Result<crate::models::CloudPage, ApiError> {
@@ -1015,7 +1056,7 @@ impl NeteaseClient {
         })
     }
 
-    pub async fn resolve_official_url(&mut self, track: &Track) -> Result<PlayUrl, ApiError> {
+    pub async fn resolve_official_url(&self, track: &Track) -> Result<PlayUrl, ApiError> {
         if track.privilege == TrackPrivilege::Gray {
             return Err(ApiError::NotPlayable);
         }
@@ -1060,7 +1101,7 @@ impl NeteaseClient {
     }
 
     #[allow(dead_code)]
-    pub async fn resolve_eapi_url(&mut self, id: i64) -> Result<PlayUrl, ApiError> {
+    pub async fn resolve_eapi_url(&self, id: i64) -> Result<PlayUrl, ApiError> {
         let json = self
             .eapi_post(
                 "/api/song/enhance/player/url/v1",
@@ -1094,7 +1135,7 @@ impl NeteaseClient {
         })
     }
 
-    pub async fn song_lyric(&mut self, track_id: &str) -> Result<LyricPayload, ApiError> {
+    pub async fn song_lyric(&self, track_id: &str) -> Result<LyricPayload, ApiError> {
         let id: i64 = track_id
             .parse()
             .map_err(|_| ApiError::Parse("bad lyric id".into()))?;

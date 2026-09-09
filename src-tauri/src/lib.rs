@@ -17,7 +17,7 @@ use tokio::sync::Mutex;
 
 pub struct AppState {
     pub player: Mutex<PlayerState>,
-    pub client: Mutex<NeteaseClient>,
+    pub client: NeteaseClient,
 }
 
 fn cookie_path() -> PathBuf {
@@ -36,7 +36,7 @@ pub fn run() {
 
     let state = Arc::new(AppState {
         player: Mutex::new(PlayerState::default()),
-        client: Mutex::new(NeteaseClient::new(cookie_path)),
+        client: NeteaseClient::new(cookie_path),
     });
 
     tauri::Builder::default()

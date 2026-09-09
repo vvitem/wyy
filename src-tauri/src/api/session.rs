@@ -157,6 +157,7 @@ pub(super) struct SessionState {
     cookies: CookieBag,
     cookie_path: PathBuf,
     dirty: bool,
+    generation: u64,
 }
 
 impl SessionState {
@@ -165,11 +166,16 @@ impl SessionState {
             cookies: CookieBag::load(&cookie_path),
             cookie_path,
             dirty: false,
+            generation: 0,
         }
     }
 
     pub fn cookie_snapshot(&self) -> CookieBag {
         self.cookies.clone()
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation
     }
 
     pub fn logged_in(&self) -> bool {
@@ -210,7 +216,17 @@ impl SessionState {
         seed_jar_from_bag(jar, &self.cookies);
     }
 
-    pub fn merge_response(&mut self, headers: &HeaderMap, jar: &Jar, cookie: Option<&str>) {
+    pub fn merge_response(
+        &mut self,
+        generation: u64,
+        headers: &HeaderMap,
+        jar: &Jar,
+        cookie: Option<&str>,
+    ) -> bool {
+        if generation != self.generation {
+            return false;
+        }
+
         self.dirty |= self.cookies.merge_from_headers(headers);
         self.dirty |= sync_jar_into_bag(jar, &mut self.cookies);
 
@@ -221,6 +237,7 @@ impl SessionState {
         }
 
         self.flush_if_dirty();
+        true
     }
 
     pub fn save_now(&mut self) -> Result<(), ApiError> {
@@ -230,6 +247,7 @@ impl SessionState {
     }
 
     pub fn clear(&mut self) -> Result<(), ApiError> {
+        self.generation = self.generation.wrapping_add(1);
         self.cookies = CookieBag::default();
         self.dirty = false;
         self.cookies.save(&self.cookie_path)
@@ -291,6 +309,24 @@ mod tests {
         assert!(session.contains_cookie("os"));
         assert!(session.contains_cookie("appver"));
         assert!(session.contains_cookie("channel"));
+
+        let _ = std::fs::remove_file(path);
+    }
+    #[test]
+    fn clear_invalidates_in_flight_response_generation() {
+        let path = std::env::temp_dir().join(format!(
+            "wyyyy-session-generation-test-{}-{}.json",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        let mut session = SessionState::new(path.clone());
+        let generation = session.generation();
+        session.clear().expect("clear session");
+
+        assert_ne!(generation, session.generation());
+        let headers = HeaderMap::new();
+        let jar = new_jar();
+        assert!(!session.merge_response(generation, &headers, &jar, None));
 
         let _ = std::fs::remove_file(path);
     }

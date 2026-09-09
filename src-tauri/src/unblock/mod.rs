@@ -51,10 +51,7 @@ impl UnblockService {
     }
 }
 
-pub async fn resolve_play_url(
-    client: &mut NeteaseClient,
-    track: &Track,
-) -> Result<PlayUrl, String> {
+pub async fn resolve_play_url(client: &NeteaseClient, track: &Track) -> Result<PlayUrl, String> {
     match client.resolve_official_url(track).await {
         Ok(url) => Ok(url),
         Err(ApiError::NotPlayable) => {

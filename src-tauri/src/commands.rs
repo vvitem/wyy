@@ -10,7 +10,7 @@ use tauri::State;
 
 #[tauri::command]
 pub async fn get_home_feed(state: State<'_, Arc<AppState>>) -> Result<HomeFeed, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.home_feed().await.map_err(|e| e.to_string())
 }
 
@@ -19,7 +19,7 @@ pub async fn get_playlist_detail(
     state: State<'_, Arc<AppState>>,
     id: String,
 ) -> Result<PlaylistDetail, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.playlist_detail(&id).await.map_err(|e| e.to_string())
 }
 
@@ -30,7 +30,7 @@ pub async fn search_songs(
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> Result<Vec<Track>, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .search_songs(&keyword, limit.unwrap_or(30), offset.unwrap_or(0))
         .await
@@ -44,7 +44,7 @@ pub async fn search_playlists(
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> Result<Vec<PlaylistCard>, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .search_playlists(&keyword, limit.unwrap_or(24), offset.unwrap_or(0))
         .await
@@ -53,13 +53,13 @@ pub async fn search_playlists(
 
 #[tauri::command]
 pub async fn fm_get(state: State<'_, Arc<AppState>>) -> Result<Vec<Track>, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.fm_get().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn fm_trash(state: State<'_, Arc<AppState>>, track_id: String) -> Result<(), String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.fm_trash(&track_id).await.map_err(|e| e.to_string())
 }
 
@@ -68,7 +68,7 @@ pub async fn get_user_playlists(
     state: State<'_, Arc<AppState>>,
     uid: String,
 ) -> Result<Vec<PlaylistCard>, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.user_playlists(&uid).await.map_err(|e| e.to_string())
 }
 
@@ -85,7 +85,7 @@ pub async fn set_playlist_subscribe(
     playlist_id: String,
     subscribe: bool,
 ) -> Result<SubscribeResult, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .playlist_subscribe(&playlist_id, subscribe)
         .await
@@ -101,7 +101,7 @@ pub async fn create_playlist(
     state: State<'_, Arc<AppState>>,
     name: String,
 ) -> Result<PlaylistCard, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .playlist_create(&name)
         .await
@@ -121,7 +121,7 @@ pub async fn rename_playlist(
     playlist_id: String,
     name: String,
 ) -> Result<RenamePlaylistResult, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .playlist_update_name(&playlist_id, &name)
         .await
@@ -147,7 +147,7 @@ pub async fn playlist_tracks_manipulate(
     playlist_id: String,
     track_ids: Vec<String>,
 ) -> Result<ManipulateTracksResult, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .playlist_tracks_manipulate(&op, &playlist_id, &track_ids)
         .await
@@ -168,7 +168,7 @@ pub async fn get_songs_detail(
     if parsed.is_empty() {
         return Ok(vec![]);
     }
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     let mut out = Vec::with_capacity(parsed.len());
     for chunk in parsed.chunks(200) {
         let part = client
@@ -186,7 +186,7 @@ pub async fn get_cloud_songs(
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> Result<CloudPage, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .cloud_songs(limit.unwrap_or(50), offset.unwrap_or(0))
         .await
@@ -198,8 +198,8 @@ pub async fn resolve_play_url(
     state: State<'_, Arc<AppState>>,
     track: Track,
 ) -> Result<PlayUrl, String> {
-    let mut client = state.client.lock().await;
-    unblock::resolve_play_url(&mut client, &track).await
+    let client = &state.client;
+    unblock::resolve_play_url(client, &track).await
 }
 
 #[tauri::command]
@@ -214,8 +214,8 @@ pub async fn player_play_track(
     queue: Vec<Track>,
 ) -> Result<(PlayerSnapshot, PlayUrl), String> {
     let url = {
-        let mut client = state.client.lock().await;
-        unblock::resolve_play_url(&mut client, &track).await?
+        let client = &state.client;
+        unblock::resolve_play_url(client, &track).await?
     };
     let mut player = state.player.lock().await;
     player.play_track(track, queue, Some(url.via.clone()));
@@ -292,7 +292,7 @@ pub async fn get_song_lyric(
     state: State<'_, Arc<AppState>>,
     track_id: String,
 ) -> Result<crate::models::LyricPayload, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .song_lyric(&track_id)
         .await
@@ -304,7 +304,7 @@ pub async fn get_liked_ids(
     state: State<'_, Arc<AppState>>,
     uid: String,
 ) -> Result<Vec<String>, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.liked_ids(&uid).await.map_err(|e| e.to_string())
 }
 
@@ -313,7 +313,7 @@ pub async fn get_record_recent_songs(
     state: State<'_, Arc<AppState>>,
     limit: Option<u32>,
 ) -> Result<Vec<Track>, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .record_recent_songs(limit.unwrap_or(100))
         .await
@@ -325,7 +325,7 @@ pub async fn get_record_recent_playlists(
     state: State<'_, Arc<AppState>>,
     limit: Option<u32>,
 ) -> Result<Vec<PlaylistCard>, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .record_recent_playlists(limit.unwrap_or(100))
         .await
@@ -345,7 +345,7 @@ pub async fn set_song_like(
     track_id: String,
     like: bool,
 ) -> Result<LikeResult, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .set_like(&track_id, like)
         .await
@@ -363,7 +363,7 @@ pub async fn get_song_comments(
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> Result<crate::models::CommentPage, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client
         .song_comments(&track_id, limit.unwrap_or(20), offset.unwrap_or(0))
         .await
@@ -380,7 +380,7 @@ pub struct QrStart {
 
 #[tauri::command]
 pub async fn auth_qr_start(state: State<'_, Arc<AppState>>) -> Result<QrStart, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     let unikey = client.qr_unikey().await.map_err(|e| e.to_string())?;
     let qr_url = auth::qr_login_url(&unikey);
     let qr_svg = auth::qr_svg(&unikey)?;
@@ -396,7 +396,7 @@ pub async fn auth_qr_poll(
     state: State<'_, Arc<AppState>>,
     unikey: String,
 ) -> Result<QrCheckResult, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.qr_check(&unikey).await.map_err(|e| e.to_string())
 }
 
@@ -409,7 +409,7 @@ pub struct AuthStatus {
 
 #[tauri::command]
 pub async fn auth_status(state: State<'_, Arc<AppState>>) -> Result<AuthStatus, String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     let logged_in = client.logged_in();
     let profile = if logged_in {
         client.account_profile().await.map_err(|e| e.to_string())?
@@ -421,6 +421,6 @@ pub async fn auth_status(state: State<'_, Arc<AppState>>) -> Result<AuthStatus, 
 
 #[tauri::command]
 pub async fn auth_logout(state: State<'_, Arc<AppState>>) -> Result<(), String> {
-    let mut client = state.client.lock().await;
+    let client = &state.client;
     client.clear_session().map_err(|e| e.to_string())
 }
