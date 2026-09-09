@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { TrayIcon } from "@tauri-apps/api/tray";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -6,21 +6,41 @@ import type { AppSettings } from "./settings";
 import type { Track } from "./types";
 import { normalizeCoverUrl } from "./coverUrl";
 import { installGlobalShortcutBindings } from "./globalShortcuts";
+import {
+  OPEN_MINI_PLAYER_EVENT,
+  PLAYBACK_SEEK_EVENT,
+  openMiniPlayer as openMiniPlayerWindow,
+  pushMiniPlayerState,
+  type MiniPlayerState,
+} from "./miniPlayer";
 
 type DesktopPlaybackAction = "toggle" | "previous" | "next" | "mute";
 
 type Options = {
   settings: AppSettings;
+  settingsReady: boolean;
   currentTrack: Track | null;
   playing: boolean;
   positionMs: number;
   durationMs: number;
+  volume: number;
+  muted: boolean;
   onToggle: () => void;
   onPrevious: () => void;
   onNext: () => void;
   onMute: () => void;
   onSeek: (positionMs: number) => void;
-  onShortcutError?: (message: string) => void;
+  onDesktopError?: (message: string) => void;
+};
+
+type CallbackState = Pick<
+  Options,
+  "onToggle" | "onPrevious" | "onNext" | "onMute" | "onSeek" | "onDesktopError"
+>;
+
+type PlaybackState = {
+  playing: boolean;
+  positionMs: number;
 };
 
 function isTauri() {
@@ -28,14 +48,8 @@ function isTauri() {
 }
 
 function installMediaSessionHandlers(
-  callbacks: React.MutableRefObject<{
-    onToggle: () => void;
-    onPrevious: () => void;
-    onNext: () => void;
-    onMute: () => void;
-    onSeek: (positionMs: number) => void;
-    onShortcutError?: (message: string) => void;
-  }>,
+  callbacks: React.MutableRefObject<CallbackState>,
+  playback: React.MutableRefObject<PlaybackState>,
 ) {
   if (!("mediaSession" in navigator)) return () => undefined;
   const mediaSession = navigator.mediaSession;
@@ -60,8 +74,12 @@ function installMediaSessionHandlers(
     }
   };
 
-  set("play", () => callbacks.current.onToggle());
-  set("pause", () => callbacks.current.onToggle());
+  set("play", () => {
+    if (!playback.current.playing) callbacks.current.onToggle();
+  });
+  set("pause", () => {
+    if (playback.current.playing) callbacks.current.onToggle();
+  });
   set("previoustrack", () => callbacks.current.onPrevious());
   set("nexttrack", () => callbacks.current.onNext());
   set("seekto", (details) => {
@@ -71,13 +89,11 @@ function installMediaSessionHandlers(
   });
   set("seekbackward", (details) => {
     const delta = (details.seekOffset ?? 10) * 1000;
-    const current = navigator.mediaSession;
-    void current;
-    callbacks.current.onSeek(Math.max(0, window.__wyyyyMediaPositionMs - delta));
+    callbacks.current.onSeek(Math.max(0, playback.current.positionMs - delta));
   });
   set("seekforward", (details) => {
     const delta = (details.seekOffset ?? 10) * 1000;
-    callbacks.current.onSeek(window.__wyyyyMediaPositionMs + delta);
+    callbacks.current.onSeek(playback.current.positionMs + delta);
   });
 
   return () => {
@@ -85,32 +101,29 @@ function installMediaSessionHandlers(
   };
 }
 
-declare global {
-  interface Window {
-    __wyyyyMediaPositionMs: number;
-  }
-}
-
 export function useDesktopIntegration({
   settings,
+  settingsReady,
   currentTrack,
   playing,
   positionMs,
   durationMs,
+  volume,
+  muted,
   onToggle,
   onPrevious,
   onNext,
   onMute,
   onSeek,
-  onShortcutError,
+  onDesktopError,
 }: Options) {
-  const callbacksRef = useRef({
+  const callbacksRef = useRef<CallbackState>({
     onToggle,
     onPrevious,
     onNext,
     onMute,
     onSeek,
-    onShortcutError,
+    onDesktopError,
   });
   callbacksRef.current = {
     onToggle,
@@ -118,9 +131,43 @@ export function useDesktopIntegration({
     onNext,
     onMute,
     onSeek,
-    onShortcutError,
+    onDesktopError,
   };
-  window.__wyyyyMediaPositionMs = positionMs;
+
+  const playbackRef = useRef<PlaybackState>({ playing, positionMs });
+  playbackRef.current = { playing, positionMs };
+
+  const miniSettingsRef = useRef(settings.miniPlayer);
+  miniSettingsRef.current = settings.miniPlayer;
+  const miniStateRef = useRef<MiniPlayerState>({
+    track: currentTrack,
+    playing,
+    positionMs,
+    durationMs,
+    volume,
+    muted,
+    via: null,
+  });
+  miniStateRef.current = {
+    track: currentTrack,
+    playing,
+    positionMs,
+    durationMs,
+    volume,
+    muted,
+    via: null,
+  };
+
+  const openMiniPlayer = useCallback(async () => {
+    try {
+      await openMiniPlayerWindow(miniSettingsRef.current);
+      await pushMiniPlayerState(miniStateRef.current);
+    } catch (error) {
+      callbacksRef.current.onDesktopError?.(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -131,13 +178,9 @@ export function useDesktopIntegration({
       "desktop://playback-action",
       (event) => {
         if (event.payload === "toggle") callbacksRef.current.onToggle();
-        else if (event.payload === "previous") {
-          callbacksRef.current.onPrevious();
-        } else if (event.payload === "next") {
-          callbacksRef.current.onNext();
-        } else if (event.payload === "mute") {
-          callbacksRef.current.onMute();
-        }
+        else if (event.payload === "previous") callbacksRef.current.onPrevious();
+        else if (event.payload === "next") callbacksRef.current.onNext();
+        else if (event.payload === "mute") callbacksRef.current.onMute();
       },
     ).then((stop) => {
       if (disposed) stop();
@@ -149,6 +192,38 @@ export function useDesktopIntegration({
       unlisten?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<number>(PLAYBACK_SEEK_EVENT, (event) => {
+      callbacksRef.current.onSeek(event.payload);
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen(OPEN_MINI_PLAYER_EVENT, () => {
+      void openMiniPlayer();
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [openMiniPlayer]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -166,7 +241,7 @@ export function useDesktopIntegration({
         else cleanup = stop;
       })
       .catch((error) => {
-        callbacksRef.current.onShortcutError?.(
+        callbacksRef.current.onDesktopError?.(
           error instanceof Error ? error.message : String(error),
         );
       });
@@ -183,7 +258,7 @@ export function useDesktopIntegration({
     settings.shortcuts.mute,
   ]);
 
-  useEffect(() => installMediaSessionHandlers(callbacksRef), []);
+  useEffect(() => installMediaSessionHandlers(callbacksRef, playbackRef), []);
 
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
@@ -226,6 +301,11 @@ export function useDesktopIntegration({
 
   useEffect(() => {
     if (!isTauri()) return;
+    void pushMiniPlayerState(miniStateRef.current);
+  }, [currentTrack, playing, positionMs, durationMs, volume, muted]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     const window = getCurrentWindow();
@@ -251,6 +331,19 @@ export function useDesktopIntegration({
     };
   }, [settings.general.closeBehavior, settings.general.trayEnabled]);
 
+  const startupAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!isTauri() || !settingsReady || startupAppliedRef.current) return;
+    startupAppliedRef.current = true;
+    if (settings.general.trayEnabled && settings.general.startMinimized) {
+      void getCurrentWindow().hide();
+    }
+  }, [
+    settings.general.startMinimized,
+    settings.general.trayEnabled,
+    settingsReady,
+  ]);
+
   useEffect(() => {
     if (!isTauri()) return;
     void TrayIcon.getById("wyyyy-tray")
@@ -259,4 +352,6 @@ export function useDesktopIntegration({
         console.warn("[desktop] failed to update tray visibility", error),
       );
   }, [settings.general.trayEnabled]);
+
+  return { openMiniPlayer };
 }
