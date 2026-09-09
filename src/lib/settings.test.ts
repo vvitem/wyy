@@ -60,12 +60,7 @@ describe("migrateAppSettings", () => {
         sourcePriority: ["official", "custom"],
       },
     });
-    expect(value.unblock.sourcePriority).toEqual([
-      "pyncmd",
-      "kugou",
-      "kuwo",
-      "custom",
-    ]);
+    expect(value.unblock.sourcePriority).toEqual(["pyncmd", "kugou", "custom"]);
   });
 
   it("defaults older settings to safe update, gray and volume shortcut behavior", () => {
