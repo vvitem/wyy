@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
   authLogout,
-  authQrPoll,
-  authQrStart,
   authStatus,
   createPlaylist,
   getHomeFeed,
@@ -63,6 +61,7 @@ import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
 import { useAudioPreferences } from "./lib/useAudioPreferences";
 import { usePlayUrlCache } from "./lib/usePlayUrlCache";
+import { useQrLogin } from "./lib/useQrLogin";
 import "./App.css";
 
 const emptySnapshot: PlayerSnapshot = {
@@ -74,23 +73,6 @@ const emptySnapshot: PlayerSnapshot = {
   queueLen: 0,
   via: null,
 };
-
-function qrStatusLabel(code: number): string {
-  switch (code) {
-    case 800:
-      return "二维码已过期，请刷新";
-    case 801:
-      return "等待扫码…";
-    case 802:
-      return "已扫码，请在手机上确认";
-    case 803:
-      return "登录成功";
-    case 8821:
-      return "登录被拦截，请刷新二维码";
-    default:
-      return `状态码 ${code}`;
-  }
-}
 
 function App() {
   const [nav, setNav] = useState<NavId>("daily");
@@ -121,13 +103,6 @@ function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
-  const [qrSvg, setQrSvg] = useState<string | null>(null);
-  const [qrUnikey, setQrUnikey] = useState<string | null>(null);
-  const [qrStatus, setQrStatus] = useState("准备二维码…");
-  const [qrError, setQrError] = useState<string | null>(null);
-  const pollRef = useRef<number | null>(null);
-  const qrGenRef = useRef(0);
-  const startQrRef = useRef<() => Promise<void>>(async () => undefined);
   const queueRef = useRef<Track[]>([]);
 
   const [homeDetail, setHomeDetail] = useState<{
@@ -222,6 +197,18 @@ function App() {
     return status.loggedIn;
   }, [loadLiked, loadCreatedPlaylists, syncAccountRecent]);
 
+  const handleQrAuthenticated = useCallback(async () => {
+    await refreshAuth();
+    await loadFeed();
+  }, [loadFeed, refreshAuth]);
+
+  const { qrSvg, qrStatus, qrError, startQr, cancelQr } = useQrLogin({
+    open: loginOpen,
+    onAuthenticated: handleQrAuthenticated,
+    onSuccess: () => setToast("登录成功"),
+    onClose: () => setLoginOpen(false),
+  });
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -242,88 +229,6 @@ function App() {
   useEffect(() => {
     queueRef.current = queue;
   }, [queue]);
-
-  const stopPoll = useCallback(() => {
-    if (pollRef.current != null) {
-      window.clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  }, []);
-
-  const startQr = useCallback(async () => {
-    const gen = ++qrGenRef.current;
-    setQrError(null);
-    setQrStatus("获取二维码…");
-    setQrSvg(null);
-    stopPoll();
-    try {
-      const start = await authQrStart();
-      if (gen !== qrGenRef.current) return;
-      setQrSvg(start.qrSvg);
-      setQrUnikey(start.unikey);
-      setQrStatus("等待扫码…");
-      let finishing = false;
-      pollRef.current = window.setInterval(async () => {
-        if (finishing || gen !== qrGenRef.current) return;
-        try {
-          const result = await authQrPoll(start.unikey);
-          if (gen !== qrGenRef.current) return;
-          setQrStatus(qrStatusLabel(result.code));
-
-          if (result.code === 800) {
-            stopPoll();
-            setQrError("二维码已过期，请刷新");
-            return;
-          }
-
-          if (result.code === 8821) {
-            stopPoll();
-            setQrError(
-              result.message ||
-                "登录被风控拦截 (8821)。请点击「刷新二维码」后重试。",
-            );
-            return;
-          }
-
-          if (result.code === 803 || result.loggedIn) {
-            if (!result.loggedIn) {
-              setQrError(
-                result.message ||
-                  `扫码成功但会话未建立（cookies: ${result.cookieNames?.join(",") || "无"}）`,
-              );
-              stopPoll();
-              return;
-            }
-            finishing = true;
-            stopPoll();
-            setQrStatus("登录成功，正在加载…");
-            setToast("登录成功");
-            await refreshAuth();
-            await loadFeed();
-            setLoginOpen(false);
-          }
-        } catch (e) {
-          if (gen !== qrGenRef.current) return;
-          setQrError(e instanceof Error ? e.message : String(e));
-          stopPoll();
-        }
-      }, 2000);
-    } catch (e) {
-      if (gen !== qrGenRef.current) return;
-      setQrError(e instanceof Error ? e.message : String(e));
-    }
-  }, [loadFeed, refreshAuth, stopPoll]);
-
-  startQrRef.current = startQr;
-
-  useEffect(() => {
-    if (!loginOpen) {
-      stopPoll();
-      return;
-    }
-    void startQrRef.current();
-    return () => stopPoll();
-  }, [loginOpen, stopPoll]);
 
   // Single HTMLAudioElement for the app lifetime — always pause+detach on cleanup
   // so Strict Mode remount / HMR cannot leave orphan streams playing.
@@ -1180,8 +1085,8 @@ function App() {
         statusText={qrStatus}
         error={qrError}
         onClose={() => {
+          cancelQr();
           setLoginOpen(false);
-          stopPoll();
         }}
         onRefresh={() => void startQr()}
       />
@@ -1212,7 +1117,6 @@ function App() {
         }}
         onConfirm={(tracks) => void handleAddTracks(tracks)}
       />
-      <span className="sr-only">{qrUnikey}</span>
     </div>
   );
 }
