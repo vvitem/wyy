@@ -451,7 +451,7 @@ export function SettingsView({
           <div className="settings-row">
             <div>
               <strong>启用灰歌回退</strong>
-              <p>默认已启用 pyncmd、酷狗和酷我，自定义 Resolver 作为最后可选回退。</p>
+              <p>默认自动尝试 pyncmd、酷狗和自定义 Resolver；酷我需手动启用。</p>
             </div>
             <Toggle
               label="启用灰歌回退"
