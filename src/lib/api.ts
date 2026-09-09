@@ -24,19 +24,38 @@ const emptyFeed = (): HomeFeed => ({
   radar: [],
 });
 
+function toError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  if (typeof error === "string") return new Error(error);
+  try {
+    return new Error(JSON.stringify(error));
+  } catch {
+    return new Error(String(error));
+  }
+}
+
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauri()) {
     throw new Error("NOT_TAURI");
   }
-  return invoke<T>(cmd, args);
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+async function callOrBrowserFallback<T>(
+  cmd: string,
+  args: Record<string, unknown> | undefined,
+  fallback: T,
+): Promise<T> {
+  if (!isTauri()) return fallback;
+  return call<T>(cmd, args);
 }
 
 export async function getHomeFeed(): Promise<HomeFeed> {
-  try {
-    return await call<HomeFeed>("get_home_feed");
-  } catch {
-    return emptyFeed();
-  }
+  return callOrBrowserFallback("get_home_feed", undefined, emptyFeed());
 }
 
 export async function playTrack(
@@ -126,11 +145,10 @@ export async function resolvePlayUrl(track: Track): Promise<PlayUrl> {
 }
 
 export async function authStatus(): Promise<AuthStatus> {
-  try {
-    return await call<AuthStatus>("auth_status");
-  } catch {
-    return { loggedIn: false, profile: null };
-  }
+  return callOrBrowserFallback("auth_status", undefined, {
+    loggedIn: false,
+    profile: null,
+  });
 }
 
 export async function authQrStart(): Promise<QrStart> {
@@ -142,11 +160,8 @@ export async function authQrPoll(unikey: string): Promise<QrCheckResult> {
 }
 
 export async function authLogout(): Promise<void> {
-  try {
-    await call<void>("auth_logout");
-  } catch {
-    /* ignore browser-only */
-  }
+  if (!isTauri()) return;
+  await call<void>("auth_logout");
 }
 
 export async function getPlaylistDetail(id: string): Promise<PlaylistDetail> {
@@ -158,11 +173,11 @@ export async function searchSongs(
   limit = 30,
   offset = 0,
 ): Promise<Track[]> {
-  try {
-    return await call<Track[]>("search_songs", { keyword, limit, offset });
-  } catch {
-    return [];
-  }
+  return callOrBrowserFallback(
+    "search_songs",
+    { keyword, limit, offset },
+    [],
+  );
 }
 
 export async function searchPlaylists(
@@ -170,15 +185,11 @@ export async function searchPlaylists(
   limit = 24,
   offset = 0,
 ): Promise<PlaylistCard[]> {
-  try {
-    return await call<PlaylistCard[]>("search_playlists", {
-      keyword,
-      limit,
-      offset,
-    });
-  } catch {
-    return [];
-  }
+  return callOrBrowserFallback(
+    "search_playlists",
+    { keyword, limit, offset },
+    [],
+  );
 }
 
 export async function fmGet(): Promise<Track[]> {
@@ -205,11 +216,7 @@ export async function getSongLyric(trackId: string): Promise<LyricPayload> {
 }
 
 export async function getLikedIds(uid: string): Promise<string[]> {
-  try {
-    return await call<string[]>("get_liked_ids", { uid });
-  } catch {
-    return [];
-  }
+  return callOrBrowserFallback("get_liked_ids", { uid }, []);
 }
 
 export async function getRecordRecentSongs(limit = 100): Promise<Track[]> {
@@ -269,9 +276,5 @@ export async function playlistTracksManipulate(
 
 export async function getSongsDetail(ids: string[]): Promise<Track[]> {
   if (ids.length === 0) return [];
-  try {
-    return await call<Track[]>("get_songs_detail", { ids });
-  } catch {
-    return [];
-  }
+  return callOrBrowserFallback("get_songs_detail", { ids }, []);
 }
