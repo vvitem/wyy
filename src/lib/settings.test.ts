@@ -18,7 +18,12 @@ describe("migrateAppSettings", () => {
   it("preserves supported desktop and fallback preferences", () => {
     const value = migrateAppSettings({
       version: 1,
-      shortcuts: { enabled: false, next: "Alt+N" },
+      shortcuts: {
+        enabled: false,
+        next: "Alt+N",
+        volumeUp: "Alt+Up",
+        volumeDown: "Alt+Down",
+      },
       updates: {
         channel: "beta",
         autoDownload: true,
@@ -35,6 +40,8 @@ describe("migrateAppSettings", () => {
     expect(value.version).toBe(SETTINGS_VERSION);
     expect(value.shortcuts.enabled).toBe(false);
     expect(value.shortcuts.next).toBe("Alt+N");
+    expect(value.shortcuts.volumeUp).toBe("Alt+Up");
+    expect(value.shortcuts.volumeDown).toBe("Alt+Down");
     expect(value.updates.channel).toBe("beta");
     expect(value.updates.autoDownload).toBe(true);
     expect(value.updates.endpoint).toContain("{channel}");
@@ -45,12 +52,15 @@ describe("migrateAppSettings", () => {
     expect(value.unblock.failureBehavior).toBe("stop");
   });
 
-  it("defaults old v1 settings to safe update and gray behavior", () => {
+  it("defaults older settings to safe update, gray and volume shortcut behavior", () => {
     const value = migrateAppSettings({
       version: 1,
+      shortcuts: { enabled: true },
       updates: { autoCheck: true },
       unblock: { enabled: true },
     });
+    expect(value.shortcuts.volumeUp).toBe("CommandOrControl+Alt+Up");
+    expect(value.shortcuts.volumeDown).toBe("CommandOrControl+Alt+Down");
     expect(value.updates.endpoint).toBe("");
     expect(value.updates.pubkey).toBe("");
     expect(value.unblock.failureBehavior).toBe("skip");
