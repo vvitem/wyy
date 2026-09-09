@@ -5,7 +5,14 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AppSettings } from "./settings";
 import type { Track } from "./types";
 import { normalizeCoverUrl } from "./coverUrl";
-import { installGlobalShortcutBindings } from "./globalShortcuts";
+import {
+  installGlobalShortcutBindings,
+  type GlobalShortcutAction,
+} from "./globalShortcuts";
+import {
+  DESKTOP_VOLUME_STEP,
+  requestDesktopVolumeStep,
+} from "./useAudioPreferences";
 import {
   OPEN_MINI_PLAYER_EVENT,
   PLAYBACK_SEEK_EVENT,
@@ -14,7 +21,7 @@ import {
   type MiniPlayerState,
 } from "./miniPlayer";
 
-type DesktopPlaybackAction = "toggle" | "previous" | "next" | "mute";
+type DesktopPlaybackAction = GlobalShortcutAction;
 
 type Options = {
   settings: AppSettings;
@@ -45,6 +52,21 @@ type PlaybackState = {
 
 function isTauri() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+function dispatchDesktopAction(
+  action: DesktopPlaybackAction,
+  callbacks: React.MutableRefObject<CallbackState>,
+) {
+  if (action === "toggle") callbacks.current.onToggle();
+  else if (action === "previous") callbacks.current.onPrevious();
+  else if (action === "next") callbacks.current.onNext();
+  else if (action === "mute") callbacks.current.onMute();
+  else if (action === "volume-up") {
+    requestDesktopVolumeStep(DESKTOP_VOLUME_STEP);
+  } else if (action === "volume-down") {
+    requestDesktopVolumeStep(-DESKTOP_VOLUME_STEP);
+  }
 }
 
 function installMediaSessionHandlers(
@@ -176,12 +198,7 @@ export function useDesktopIntegration({
 
     void listen<DesktopPlaybackAction>(
       "desktop://playback-action",
-      (event) => {
-        if (event.payload === "toggle") callbacksRef.current.onToggle();
-        else if (event.payload === "previous") callbacksRef.current.onPrevious();
-        else if (event.payload === "next") callbacksRef.current.onNext();
-        else if (event.payload === "mute") callbacksRef.current.onMute();
-      },
+      (event) => dispatchDesktopAction(event.payload, callbacksRef),
     ).then((stop) => {
       if (disposed) stop();
       else unlisten = stop;
@@ -231,10 +248,7 @@ export function useDesktopIntegration({
     let cleanup: (() => Promise<void>) | undefined;
 
     void installGlobalShortcutBindings(settings.shortcuts, (action) => {
-      if (action === "toggle") callbacksRef.current.onToggle();
-      else if (action === "previous") callbacksRef.current.onPrevious();
-      else if (action === "next") callbacksRef.current.onNext();
-      else if (action === "mute") callbacksRef.current.onMute();
+      dispatchDesktopAction(action, callbacksRef);
     })
       .then((stop) => {
         if (disposed) void stop();
@@ -256,6 +270,8 @@ export function useDesktopIntegration({
     settings.shortcuts.previous,
     settings.shortcuts.next,
     settings.shortcuts.mute,
+    settings.shortcuts.volumeUp,
+    settings.shortcuts.volumeDown,
   ]);
 
   useEffect(() => installMediaSessionHandlers(callbacksRef, playbackRef), []);
