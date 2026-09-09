@@ -48,13 +48,18 @@ pub fn setup_tray<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
     }
 
     builder
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "tray-show" => show_main_window(app),
-            "tray-toggle" => emit_playback_action(app, "toggle"),
-            "tray-previous" => emit_playback_action(app, "previous"),
-            "tray-next" => emit_playback_action(app, "next"),
-            "tray-quit" => app.exit(0),
-            _ => {}
+        .on_menu_event(|app, event| {
+            if event.id() == "tray-show" {
+                show_main_window(app);
+            } else if event.id() == "tray-toggle" {
+                emit_playback_action(app, "toggle");
+            } else if event.id() == "tray-previous" {
+                emit_playback_action(app, "previous");
+            } else if event.id() == "tray-next" {
+                emit_playback_action(app, "next");
+            } else if event.id() == "tray-quit" {
+                app.exit(0);
+            }
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
