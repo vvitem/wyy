@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 const KEYRING_SERVICE: &str = "com.item.wyyyy";
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 const KEYRING_ACCOUNT: &str = "netease-session";
 const FILE_FALLBACK_MARKER_SUFFIX: &str = ".file-fallback";
 
@@ -568,8 +570,14 @@ mod tests {
 
         let (secure, public) = bag.split_for_persistence();
         assert_eq!(public.cookies.len(), 3);
-        assert_eq!(secure.cookies.get("MUSIC_U").map(String::as_str), Some("token"));
-        assert_eq!(secure.cookies.get("__csrf").map(String::as_str), Some("csrf"));
+        assert_eq!(
+            secure.cookies.get("MUSIC_U").map(String::as_str),
+            Some("token")
+        );
+        assert_eq!(
+            secure.cookies.get("__csrf").map(String::as_str),
+            Some("csrf")
+        );
         assert!(!public.cookies.contains_key("MUSIC_U"));
     }
 
@@ -625,7 +633,7 @@ mod tests {
         let jar = new_jar();
         assert!(!session.merge_response(generation, &headers, &jar, None));
 
-        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(path.clone());
         let _ = std::fs::remove_file(file_fallback_marker_path(&path));
     }
 }
