@@ -426,14 +426,14 @@ export function SettingsView({
           <div className="settings-card__head">
             <div>
               <h2>灰歌处理</h2>
-              <p>官方音源优先；灰歌失败后通过自定义 resolver 高置信度匹配并缓存结果。</p>
+              <p>官方音源优先；失败后按 pyncmd → 酷狗 → 酷我 → 自定义 Resolver 回退，并缓存可信结果。</p>
             </div>
             <span className="settings-badge is-ready">已接入</span>
           </div>
           <div className="settings-row">
             <div>
               <strong>启用灰歌回退</strong>
-              <p>未配置 resolver 时仍保留官方播放与失败处理。</p>
+              <p>默认已启用 pyncmd、酷狗和酷我，自定义 Resolver 作为最后可选回退。</p>
             </div>
             <Toggle
               label="启用灰歌回退"

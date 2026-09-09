@@ -312,10 +312,10 @@ function App() {
       positionMsRef.current = 0;
       setDurationMs(track.durationMs || 0);
       setSnapshot(next);
-      setRecentSongs(pushRecentSong(track));
 
       try {
         const cached = urlCacheRef.current.get(track.id);
+        let resolvedTrack = track;
         if (cached) {
           urlCacheRef.current.delete(track.id);
           setAudioUrl(cached);
@@ -324,9 +324,14 @@ function App() {
           if (gen !== playGenRef.current) return false;
           setSnapshot(played);
           setAudioUrl(url.url);
-          setDurationMs(played.current?.durationMs || track.durationMs || 0);
+          resolvedTrack = played.current ?? track;
+          setDurationMs(resolvedTrack.durationMs || 0);
         }
-        prefetchNextUrl(list, track.id);
+        setRecentSongs(pushRecentSong(resolvedTrack));
+        if (resolvedTrack.id !== track.id) {
+          setToast(`已跳过不可播放歌曲 · ${resolvedTrack.name}`);
+        }
+        prefetchNextUrl(list, resolvedTrack.id);
         return true;
       } catch (error) {
         if (gen !== playGenRef.current) return false;
@@ -390,18 +395,21 @@ function App() {
         const cached = urlCacheRef.current.get(track.id);
         const { snapshot: next, url } = await playTrack(track, list);
         if (gen !== playGenRef.current) return;
+        const resolvedTrack = next.current ?? track;
         setSnapshot(next);
         const playUrl = cached || url.url;
         if (cached) urlCacheRef.current.delete(track.id);
         setAudioUrl(playUrl);
-        setDurationMs(track.durationMs || 0);
-        setQueue(list.length ? list : [track]);
-        queueRef.current = list.length ? list : [track];
-        setRecentSongs(pushRecentSong(track));
-        if (url.message) setToast(url.message);
-        else if (url.via === "unblock") setToast(`已解锁 · ${track.name}`);
+        setDurationMs(resolvedTrack.durationMs || 0);
+        setQueue(list.length ? list : [resolvedTrack]);
+        queueRef.current = list.length ? list : [resolvedTrack];
+        setRecentSongs(pushRecentSong(resolvedTrack));
+        if (resolvedTrack.id !== track.id) {
+          setToast(`已跳过不可播放歌曲 · ${resolvedTrack.name}`);
+        } else if (url.message) setToast(url.message);
+        else if (url.via === "unblock") setToast(`已解锁 · ${resolvedTrack.name}`);
         await refreshQueue();
-        prefetchNextUrl(list.length ? list : [track], track.id);
+        prefetchNextUrl(list.length ? list : [resolvedTrack], resolvedTrack.id);
       } catch (e) {
         if (gen !== playGenRef.current) return;
         setToast(e instanceof Error ? e.message : "播放失败");

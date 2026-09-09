@@ -11,7 +11,7 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use md5::{Digest, Md5};
 use parking_lot::{Mutex, RwLock};
 use parser::{
-    json_id, normalize_cover_url, parse_comment, parse_lrc, parse_personalized,
+    apply_privileges, json_id, normalize_cover_url, parse_comment, parse_lrc, parse_personalized,
     parse_playlist_card, parse_playlist_tracks, parse_recent_playlist_list, parse_recent_song_list,
     parse_recommend_resource, parse_recommend_songs, parse_song_value, parse_top_playlists,
 };
@@ -428,6 +428,7 @@ impl NeteaseClient {
         } else {
             Vec::new()
         };
+        apply_privileges(&mut daily, &recommend);
         if daily.is_empty() {
             if let Some(pid) = playlists.first().map(|p| p.id.clone()) {
                 if let Ok(detail) = self.playlist_detail(&pid).await {
@@ -515,6 +516,7 @@ impl NeteaseClient {
             .unwrap_or(false);
         let creator_id = playlist.creator_id.clone();
         let mut tracks = parse_playlist_tracks(&json);
+        apply_privileges(&mut tracks, &json);
         if tracks.is_empty() {
             // Some responses only have trackIds — fetch song detail
             if let Some(ids) = pl.get("trackIds").and_then(|t| t.as_array()).map(|arr| {
@@ -552,7 +554,9 @@ impl NeteaseClient {
             .and_then(|s| s.as_array())
             .cloned()
             .unwrap_or_default();
-        Ok(songs.iter().filter_map(parse_song_value).collect())
+        let mut tracks: Vec<Track> = songs.iter().filter_map(parse_song_value).collect();
+        apply_privileges(&mut tracks, &json);
+        Ok(tracks)
     }
 
     pub async fn search_songs(
@@ -1043,10 +1047,6 @@ impl NeteaseClient {
     }
 
     pub async fn resolve_official_url(&self, track: &Track) -> Result<PlayUrl, ApiError> {
-        if track.privilege == TrackPrivilege::Gray {
-            return Err(ApiError::NotPlayable);
-        }
-
         let id: i64 = track
             .id
             .parse()
@@ -1074,11 +1074,15 @@ impl NeteaseClient {
             return Err(ApiError::NotPlayable);
         }
         let br = item.get("br").and_then(|b| b.as_i64()).unwrap_or(0);
+        let is_trial = item
+            .get("freeTrialInfo")
+            .is_some_and(|value| !value.is_null())
+            || track.privilege == TrackPrivilege::Trial;
         Ok(PlayUrl {
             url: url.to_string(),
             quality: format!("{br}"),
             via: PlayVia::Official,
-            message: if track.privilege == TrackPrivilege::Trial {
+            message: if is_trial {
                 Some("试听".into())
             } else {
                 None

@@ -325,8 +325,8 @@ fn normalize_audio_url(raw: &str) -> Result<String, String> {
 }
 
 fn validate_custom_endpoint(raw: &str) -> Result<url::Url, String> {
-    let url = url::Url::parse(raw.trim())
-        .map_err(|error| format!("灰歌 resolver 地址无效：{error}"))?;
+    let url =
+        url::Url::parse(raw.trim()).map_err(|error| format!("灰歌 resolver 地址无效：{error}"))?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "::1"));
     if url.scheme() != "https" && !(url.scheme() == "http" && local) {
         return Err("灰歌 resolver 必须使用 HTTPS；仅本机 localhost 可使用 HTTP".into());
@@ -447,7 +447,11 @@ async fn resolve_kugou(
             continue;
         };
         let album_id = get_string(item, &["album_id", "albumid"]);
-        if best.as_ref().map(|candidate| score > candidate.2).unwrap_or(true) {
+        if best
+            .as_ref()
+            .map(|candidate| score > candidate.2)
+            .unwrap_or(true)
+        {
             best = Some((hash, album_id, score));
         }
     }
@@ -460,8 +464,8 @@ async fn resolve_kugou(
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    let mut tracker = url::Url::parse("https://trackercdn.kugou.com/i/v2/")
-        .map_err(|error| error.to_string())?;
+    let mut tracker =
+        url::Url::parse("https://trackercdn.kugou.com/i/v2/").map_err(|error| error.to_string())?;
     tracker
         .query_pairs_mut()
         .append_pair("key", &key)
@@ -502,8 +506,8 @@ async fn resolve_kuwo(
     track: &Track,
     high_confidence_only: bool,
 ) -> Result<Option<ResolvedSource>, String> {
-    let mut endpoint = url::Url::parse("https://search.kuwo.cn/r.s")
-        .map_err(|error| error.to_string())?;
+    let mut endpoint =
+        url::Url::parse("https://search.kuwo.cn/r.s").map_err(|error| error.to_string())?;
     endpoint
         .query_pairs_mut()
         .append_pair("correct", "1")
@@ -574,7 +578,11 @@ async fn resolve_kuwo(
         ) else {
             continue;
         };
-        if best.as_ref().map(|candidate| score > candidate.1).unwrap_or(true) {
+        if best
+            .as_ref()
+            .map(|candidate| score > candidate.1)
+            .unwrap_or(true)
+        {
             best = Some((rid, score));
         }
     }
@@ -582,8 +590,8 @@ async fn resolve_kuwo(
     let Some((rid, score)) = best else {
         return Ok(None);
     };
-    let mut convert = url::Url::parse("https://antiserver.kuwo.cn/anti.s")
-        .map_err(|error| error.to_string())?;
+    let mut convert =
+        url::Url::parse("https://antiserver.kuwo.cn/anti.s").map_err(|error| error.to_string())?;
     convert
         .query_pairs_mut()
         .append_pair("type", "convert_url")
@@ -702,7 +710,11 @@ async fn resolve_custom(
         let Some(score) = score else {
             continue;
         };
-        let threshold = if config.high_confidence_only { 0.90 } else { 0.75 };
+        let threshold = if config.high_confidence_only {
+            0.90
+        } else {
+            0.75
+        };
         if score < threshold {
             continue;
         }
@@ -773,7 +785,10 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
             }
             Ok(None) => {}
             Err(error) => {
-                eprintln!("[wyyyy] fallback source={source} track={} error={error}", track.id);
+                eprintln!(
+                    "[wyyyy] fallback source={source} track={} error={error}",
+                    track.id
+                );
                 runtime.provider_failed(source).await;
             }
         }
@@ -790,7 +805,11 @@ pub async fn resolve_play_url(
 ) -> Result<PlayUrl, String> {
     let config = runtime.config().await;
     match client.resolve_official_url(track).await {
-        Ok(url) if config.enabled && track.privilege == TrackPrivilege::Trial => {
+        Ok(url)
+            if config.enabled
+                && (track.privilege == TrackPrivilege::Trial
+                    || url.message.as_deref() == Some("试听")) =>
+        {
             // Prefer a full fallback source for trial-only tracks, but preserve the
             // official trial URL when all fallback providers miss.
             match fallback(runtime, track).await {
@@ -811,8 +830,8 @@ pub async fn resolve_play_url(
 #[cfg(test)]
 mod tests {
     use super::{
-        accepted_candidate, default_sources, normalize_source_priority, text_score, FailureBehavior,
-        UnblockConfig,
+        accepted_candidate, default_sources, normalize_source_priority, text_score,
+        FailureBehavior, UnblockConfig,
     };
     use crate::models::{Track, TrackPrivilege};
 
@@ -875,6 +894,9 @@ mod tests {
 
     #[test]
     fn fallback_failure_behavior_defaults_to_skip() {
-        assert_eq!(UnblockConfig::default().failure_behavior, FailureBehavior::Skip);
+        assert_eq!(
+            UnblockConfig::default().failure_behavior,
+            FailureBehavior::Skip
+        );
     }
 }
