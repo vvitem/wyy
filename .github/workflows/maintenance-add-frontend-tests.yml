@@ -1,0 +1,190 @@
+name: Maintenance Add Frontend Tests
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+    paths:
+      - .github/workflows/maintenance-add-frontend-tests.yml
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Add Vitest dependency
+        run: pnpm add -D vitest
+
+      - name: Add test scripts and Quality gate
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require("fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          pkg.scripts.test = "vitest run";
+          pkg.scripts.check = "pnpm typecheck && pnpm test && pnpm check:rust:fmt && pnpm check:rust:clippy && pnpm test:rust";
+          fs.writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
+          NODE
+
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path(".github/workflows/quality.yml")
+          text = path.read_text()
+          anchor = '''      - name: Typecheck\n        run: pnpm typecheck\n\n      - name: Build frontend\n'''
+          replacement = '''      - name: Typecheck\n        run: pnpm typecheck\n\n      - name: Test frontend\n        run: pnpm test\n\n      - name: Build frontend\n'''
+          if text.count(anchor) != 1:
+              raise SystemExit("Quality frontend anchor mismatch")
+          path.write_text(text.replace(anchor, replacement, 1))
+          PY
+
+      - name: Add regression tests
+        shell: bash
+        run: |
+          cat > src/lib/coverUrl.test.ts <<'EOF'
+          import { describe, expect, it } from "vitest";
+          import { ambientCoverUrl, normalizeCoverUrl, sizedCoverUrl } from "./coverUrl";
+
+          describe("coverUrl", () => {
+            it("upgrades NetEase cleartext and protocol-relative URLs", () => {
+              expect(normalizeCoverUrl("http://p1.music.126.net/a.jpg")).toBe(
+                "https://p1.music.126.net/a.jpg",
+              );
+              expect(normalizeCoverUrl("//p1.music.126.net/a.jpg")).toBe(
+                "https://p1.music.126.net/a.jpg",
+              );
+            });
+
+            it("uses stable CDN size buckets and replaces existing params", () => {
+              expect(sizedCoverUrl("http://p1.music.126.net/a.jpg", 70, 1)).toBe(
+                "https://p1.music.126.net/a.jpg?param=80y80",
+              );
+              expect(
+                sizedCoverUrl(
+                  "https://p1.music.126.net/a.jpg?foo=1&param=999y999",
+                  150,
+                  1,
+                ),
+              ).toBe("https://p1.music.126.net/a.jpg?foo=1&param=160y160");
+              expect(ambientCoverUrl("https://p1.music.126.net/a.jpg")).toBe(
+                "https://p1.music.126.net/a.jpg?param=48y48",
+              );
+            });
+
+            it("does not append NetEase resize params to unrelated hosts", () => {
+              expect(sizedCoverUrl("http://example.com/a.jpg", 160, 2)).toBe(
+                "https://example.com/a.jpg",
+              );
+            });
+          });
+          EOF
+
+          cat > src/lib/recentStore.test.ts <<'EOF'
+          import { beforeEach, describe, expect, it } from "vitest";
+          import type { Track } from "./types";
+          import {
+            loadRecentSongs,
+            pushRecentSong,
+            RECENT_SONGS_CAP,
+          } from "./recentStore";
+
+          const memory = new Map<string, string>();
+          const storage: Storage = {
+            get length() {
+              return memory.size;
+            },
+            clear() {
+              memory.clear();
+            },
+            getItem(key) {
+              return memory.get(key) ?? null;
+            },
+            key(index) {
+              return [...memory.keys()][index] ?? null;
+            },
+            removeItem(key) {
+              memory.delete(key);
+            },
+            setItem(key, value) {
+              memory.set(key, value);
+            },
+          };
+
+          Object.defineProperty(globalThis, "localStorage", {
+            configurable: true,
+            value: storage,
+          });
+
+          function track(id: string, name = id): Track {
+            return {
+              id,
+              name,
+              artists: [],
+              album: "",
+              coverUrl: "",
+              durationMs: 1_000,
+              privilege: "playable",
+            };
+          }
+
+          describe("recentStore", () => {
+            beforeEach(() => storage.clear());
+
+            it("moves a repeated track to the front without duplicating it", () => {
+              pushRecentSong(track("1", "old"));
+              pushRecentSong(track("2"));
+              const next = pushRecentSong(track("1", "new"));
+
+              expect(next.map((item) => item.id)).toEqual(["1", "2"]);
+              expect(next[0].name).toBe("new");
+              expect(loadRecentSongs().map((item) => item.id)).toEqual(["1", "2"]);
+            });
+
+            it("caps persisted recent songs at the configured limit", () => {
+              for (let i = 0; i < RECENT_SONGS_CAP + 5; i += 1) {
+                pushRecentSong(track(String(i)));
+              }
+
+              const saved = loadRecentSongs();
+              expect(saved).toHaveLength(RECENT_SONGS_CAP);
+              expect(saved[0].id).toBe(String(RECENT_SONGS_CAP + 4));
+              expect(saved.at(-1)?.id).toBe("5");
+            });
+          });
+          EOF
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test frontend
+        run: pnpm test
+
+      - name: Build frontend
+        run: pnpm build
+
+      - name: Commit test foundation
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml .github/workflows/quality.yml src/lib/coverUrl.test.ts src/lib/recentStore.test.ts
+          git diff --cached --check
+          git commit -m "test: add frontend regression foundation"
+          git push origin HEAD:refactor/v0.3-maintenance
