@@ -1,0 +1,217 @@
+name: Maintenance Client Concurrency
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+    paths:
+      - .github/workflows/maintenance-client-concurrency.yml
+
+permissions:
+  contents: write
+
+jobs:
+  refactor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Refactor client concurrency safely
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path: str, old: str, new: str):
+              p = Path(path)
+              text = p.read_text()
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected exactly one match, got {count}")
+              p.write_text(text.replace(old, new, 1))
+
+          api_path = Path("src-tauri/src/api/mod.rs")
+          api = api_path.read_text()
+
+          api = api.replace(
+              "use parking_lot::{Mutex, RwLock};\n",
+              "use parking_lot::{Mutex, RwLock};\nuse tokio::sync::Mutex as AsyncMutex;\n",
+              1,
+          )
+
+          old_transport = '''struct Transport {\n    http: reqwest::Client,\n    jar: Arc<Jar>,\n}\n\nimpl Transport {\n    fn new(cookies: &CookieBag) -> Self {'''
+          new_transport = '''struct Transport {\n    http: reqwest::Client,\n    jar: Arc<Jar>,\n    generation: u64,\n}\n\nimpl Transport {\n    fn new(cookies: &CookieBag, generation: u64) -> Self {'''
+          if api.count(old_transport) != 1:
+              raise SystemExit("api/mod.rs: transport shape mismatch")
+          api = api.replace(old_transport, new_transport, 1)
+          api = api.replace("        Self { http, jar }\n", "        Self {\n            http,\n            jar,\n            generation,\n        }\n", 1)
+
+          old_client = '''pub struct NeteaseClient {\n    transport: RwLock<Transport>,\n    session: Mutex<SessionState>,\n}\n\nimpl NeteaseClient {\n    pub fn new(cookie_path: PathBuf) -> Self {\n        let session = SessionState::new(cookie_path);\n        let transport = Transport::new(&session.cookie_snapshot());\n        Self {\n            transport: RwLock::new(transport),\n            session: Mutex::new(session),\n        }\n    }\n\n    fn transport_snapshot(&self) -> (reqwest::Client, Arc<Jar>) {\n        let transport = self.transport.read();\n        (transport.http.clone(), transport.jar.clone())\n    }'''
+          new_client = '''pub struct NeteaseClient {\n    transport: RwLock<Transport>,\n    session: Mutex<SessionState>,\n    anonymous_init: AsyncMutex<()>,\n}\n\nimpl NeteaseClient {\n    pub fn new(cookie_path: PathBuf) -> Self {\n        let session = SessionState::new(cookie_path);\n        let generation = session.generation();\n        let transport = Transport::new(&session.cookie_snapshot(), generation);\n        Self {\n            transport: RwLock::new(transport),\n            session: Mutex::new(session),\n            anonymous_init: AsyncMutex::new(()),\n        }\n    }\n\n    fn transport_snapshot(&self) -> (reqwest::Client, Arc<Jar>, u64) {\n        let transport = self.transport.read();\n        (\n            transport.http.clone(),\n            transport.jar.clone(),\n            transport.generation,\n        )\n    }\n\n    fn session_generation(&self) -> u64 {\n        self.session.lock().generation()\n    }'''
+          if api.count(old_client) != 1:
+              raise SystemExit("api/mod.rs: client shape mismatch")
+          api = api.replace(old_client, new_client, 1)
+
+          mut_count = api.count("&mut self")
+          if mut_count < 15:
+              raise SystemExit(f"api/mod.rs: unexpectedly low &mut self count: {mut_count}")
+          api = api.replace("&mut self", "&self")
+
+          old_clear = '''    pub fn clear_session(&self) -> Result<(), ApiError> {\n        let cookies = {\n            let mut session = self.session.lock();\n            session.clear()?;\n            session.cookie_snapshot()\n        };\n        *self.transport.write() = Transport::new(&cookies);\n        Ok(())\n    }'''
+          new_clear = '''    pub fn clear_session(&self) -> Result<(), ApiError> {\n        // Block new transport snapshots while invalidating the current session epoch.\n        let mut transport = self.transport.write();\n        let (cookies, generation) = {\n            let mut session = self.session.lock();\n            session.clear()?;\n            (session.cookie_snapshot(), session.generation())\n        };\n        *transport = Transport::new(&cookies, generation);\n        Ok(())\n    }'''
+          if api.count(old_clear) != 1:
+              raise SystemExit("api/mod.rs: clear_session shape mismatch")
+          api = api.replace(old_clear, new_clear, 1)
+
+          old_anon = '''    pub async fn ensure_anonymous(&self) -> Result<(), ApiError> {\n        self.ensure_client_cookies();\n        if self.session.lock().contains_cookie("MUSIC_A") || self.logged_in() {\n            return Ok(());\n        }\n        let device_id = format!("{:x}", rand::random::<u128>());'''
+          new_anon = '''    pub async fn ensure_anonymous(&self) -> Result<(), ApiError> {\n        self.ensure_client_cookies();\n        let ready = {\n            let session = self.session.lock();\n            session.contains_cookie("MUSIC_A") || session.logged_in()\n        };\n        if ready {\n            return Ok(());\n        }\n\n        // Only anonymous bootstrap is serialized. Normal API calls stay concurrent.\n        let _anonymous_guard = self.anonymous_init.lock().await;\n        self.ensure_client_cookies();\n        let ready = {\n            let session = self.session.lock();\n            session.contains_cookie("MUSIC_A") || session.logged_in()\n        };\n        if ready {\n            return Ok(());\n        }\n\n        let device_id = format!("{:x}", rand::random::<u128>());'''
+          if api.count(old_anon) != 1:
+              raise SystemExit("api/mod.rs: ensure_anonymous shape mismatch")
+          api = api.replace(old_anon, new_anon, 1)
+
+          snapshot_count = api.count("let (http, jar) = self.transport_snapshot();")
+          if snapshot_count != 2:
+              raise SystemExit(f"api/mod.rs: expected 2 transport snapshots, got {snapshot_count}")
+          api = api.replace(
+              "let (http, jar) = self.transport_snapshot();",
+              "let (http, jar, generation) = self.transport_snapshot();",
+          )
+
+          merge_count = api.count(".merge_response(&headers, &jar, response_cookie);")
+          if merge_count != 2:
+              raise SystemExit(f"api/mod.rs: expected 2 response merges, got {merge_count}")
+          api = api.replace(
+              ".merge_response(&headers, &jar, response_cookie);",
+              ".merge_response(generation, &headers, &jar, response_cookie);",
+          )
+
+          qr_anchor = '''    pub async fn qr_check(&self, key: &str) -> Result<QrCheckResult, ApiError> {\n        self.ensure_client_cookies();\n        let json = self'''
+          qr_repl = '''    pub async fn qr_check(&self, key: &str) -> Result<QrCheckResult, ApiError> {\n        self.ensure_client_cookies();\n        let request_generation = self.session_generation();\n        let json = self'''
+          if api.count(qr_anchor) != 1:
+              raise SystemExit("api/mod.rs: qr_check start mismatch")
+          api = api.replace(qr_anchor, qr_repl, 1)
+
+          qr_code_anchor = '''        let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);\n        let mut message = json'''
+          qr_code_repl = '''        let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);\n        if self.session_generation() != request_generation {\n            return Ok(QrCheckResult {\n                code,\n                message: "登录状态已变更，请重新扫码".into(),\n                logged_in: false,\n                cookie_names: self.cookie_names(),\n            });\n        }\n        let mut message = json'''
+          if api.count(qr_code_anchor) != 1:
+              raise SystemExit("api/mod.rs: qr_check response mismatch")
+          api = api.replace(qr_code_anchor, qr_code_repl, 1)
+
+          api_path.write_text(api)
+
+          session_path = Path("src-tauri/src/api/session.rs")
+          session = session_path.read_text()
+          session = session.replace(
+              '''pub(super) struct SessionState {\n    cookies: CookieBag,\n    cookie_path: PathBuf,\n    dirty: bool,\n}''',
+              '''pub(super) struct SessionState {\n    cookies: CookieBag,\n    cookie_path: PathBuf,\n    dirty: bool,\n    generation: u64,\n}''',
+              1,
+          )
+          session = session.replace(
+              '''            cookie_path,\n            dirty: false,\n        }''',
+              '''            cookie_path,\n            dirty: false,\n            generation: 0,\n        }''',
+              1,
+          )
+          cookie_snapshot = '''    pub fn cookie_snapshot(&self) -> CookieBag {\n        self.cookies.clone()\n    }\n'''
+          if session.count(cookie_snapshot) != 1:
+              raise SystemExit("session.rs: cookie_snapshot mismatch")
+          session = session.replace(
+              cookie_snapshot,
+              cookie_snapshot + '''\n    pub fn generation(&self) -> u64 {\n        self.generation\n    }\n''',
+              1,
+          )
+
+          old_merge = '''    pub fn merge_response(&mut self, headers: &HeaderMap, jar: &Jar, cookie: Option<&str>) {\n        self.dirty |= self.cookies.merge_from_headers(headers);'''
+          new_merge = '''    pub fn merge_response(\n        &mut self,\n        generation: u64,\n        headers: &HeaderMap,\n        jar: &Jar,\n        cookie: Option<&str>,\n    ) -> bool {\n        if generation != self.generation {\n            return false;\n        }\n\n        self.dirty |= self.cookies.merge_from_headers(headers);'''
+          if session.count(old_merge) != 1:
+              raise SystemExit("session.rs: merge_response start mismatch")
+          session = session.replace(old_merge, new_merge, 1)
+          old_merge_end = '''        self.flush_if_dirty();\n    }\n\n    pub fn save_now'''
+          new_merge_end = '''        self.flush_if_dirty();\n        true\n    }\n\n    pub fn save_now'''
+          if session.count(old_merge_end) != 1:
+              raise SystemExit("session.rs: merge_response end mismatch")
+          session = session.replace(old_merge_end, new_merge_end, 1)
+
+          old_clear_session = '''    pub fn clear(&mut self) -> Result<(), ApiError> {\n        self.cookies = CookieBag::default();\n        self.dirty = false;'''
+          new_clear_session = '''    pub fn clear(&mut self) -> Result<(), ApiError> {\n        self.generation = self.generation.wrapping_add(1);\n        self.cookies = CookieBag::default();\n        self.dirty = false;'''
+          if session.count(old_clear_session) != 1:
+              raise SystemExit("session.rs: clear mismatch")
+          session = session.replace(old_clear_session, new_clear_session, 1)
+
+          test = '''\n    #[test]\n    fn clear_invalidates_in_flight_response_generation() {\n        let path = std::env::temp_dir().join(format!(\n            "wyyyy-session-generation-test-{}-{}.json",\n            std::process::id(),\n            rand::random::<u64>()\n        ));\n        let mut session = SessionState::new(path.clone());\n        let generation = session.generation();\n        session.clear().expect("clear session");\n\n        assert_ne!(generation, session.generation());\n        let headers = HeaderMap::new();\n        let jar = new_jar();\n        assert!(!session.merge_response(generation, &headers, &jar, None));\n\n        let _ = std::fs::remove_file(path);\n    }\n'''
+          if "clear_invalidates_in_flight_response_generation" in session:
+              raise SystemExit("session.rs: generation test already exists")
+          close = session.rfind("\n}")
+          if close < 0 or "#[cfg(test)]" not in session:
+              raise SystemExit("session.rs: tests module close not found")
+          session = session[:close] + test + session[close:]
+          session_path.write_text(session)
+
+          commands_path = Path("src-tauri/src/commands.rs")
+          commands = commands_path.read_text()
+          lock_line = "    let mut client = state.client.lock().await;"
+          lock_count = commands.count(lock_line)
+          if lock_count < 15:
+              raise SystemExit(f"commands.rs: unexpectedly low client lock count: {lock_count}")
+          commands = commands.replace(lock_line, "    let client = &state.client;")
+          commands = commands.replace(
+              "unblock::resolve_play_url(&mut client, &track).await",
+              "unblock::resolve_play_url(client, &track).await",
+          )
+          commands_path.write_text(commands)
+
+          replace_once(
+              "src-tauri/src/lib.rs",
+              "    pub client: Mutex<NeteaseClient>,\n",
+              "    pub client: NeteaseClient,\n",
+          )
+          replace_once(
+              "src-tauri/src/lib.rs",
+              "        client: Mutex::new(NeteaseClient::new(cookie_path)),\n",
+              "        client: NeteaseClient::new(cookie_path),\n",
+          )
+          replace_once(
+              "src-tauri/src/unblock/mod.rs",
+              "    client: &mut NeteaseClient,\n",
+              "    client: &NeteaseClient,\n",
+          )
+          PY
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --all-features
+
+      - name: Commit concurrency refactor
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src-tauri/src/api/mod.rs src-tauri/src/api/session.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/unblock/mod.rs
+          git diff --cached --check
+          git commit -m "refactor: allow concurrent NetEase client requests"
+          git push origin HEAD:refactor/v0.3-maintenance
