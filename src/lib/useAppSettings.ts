@@ -5,8 +5,15 @@ import {
   type AppSettings,
 } from "./settings";
 import { loadAppSettings, saveAppSettings } from "./settingsStore";
+import { syncUnblockConfig } from "./unblockSettings";
 
 type SettingsUpdater = AppSettings | ((current: AppSettings) => AppSettings);
+
+function applyRuntimeSettings(settings: AppSettings) {
+  void syncUnblockConfig(settings.unblock).catch((error) => {
+    console.warn("[wyyyy] failed to apply gray fallback settings", error);
+  });
+}
 
 export function useAppSettings() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -18,6 +25,7 @@ export function useAppSettings() {
     void loadAppSettings().then((loaded) => {
       if (cancelled) return;
       setSettings(loaded);
+      applyRuntimeSettings(loaded);
       setReady(true);
     });
     return () => {
@@ -33,6 +41,7 @@ export function useAppSettings() {
       saveChainRef.current = saveChainRef.current
         .catch(() => undefined)
         .then(() => saveAppSettings(next));
+      applyRuntimeSettings(next);
       return next;
     });
   }, []);
