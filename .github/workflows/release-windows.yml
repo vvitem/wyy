@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to upload into (e.g. v0.1.0)
+        description: Existing release tag to upload into (e.g. v0.2.5)
         required: true
-        default: v0.1.0
+        default: v0.2.5
   push:
     tags:
       - "v*"
@@ -19,15 +19,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 9
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -40,8 +40,14 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - name: Install frontend deps
+      - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test frontend
+        run: pnpm test
 
       - name: Refresh NSIS plugin cache
         shell: pwsh
