@@ -525,8 +525,12 @@ impl SessionState {
         if !self.dirty {
             return;
         }
-        let _ = persist_cookie_bag(&self.cookie_path, &self.cookies);
-        self.dirty = false;
+        match persist_cookie_bag(&self.cookie_path, &self.cookies) {
+            Ok(()) => self.dirty = false,
+            Err(error) => {
+                eprintln!("failed to persist session state; will retry: {error}");
+            }
+        }
     }
 }
 
@@ -619,6 +623,30 @@ mod tests {
         assert!(session.contains_cookie("channel"));
 
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn failed_flush_keeps_session_dirty_for_retry() {
+        let root = std::env::temp_dir().join(format!(
+            "wyyyy-session-flush-test-{}-{}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        std::fs::create_dir_all(&root).expect("create test root");
+        let blocked_parent = root.join("not-a-directory");
+        std::fs::write(&blocked_parent, b"block").expect("create blocking file");
+
+        let mut session = SessionState::new(blocked_parent.join("cookies.json"));
+        session
+            .cookies
+            .cookies
+            .insert("MUSIC_U".into(), "token".into());
+        session.dirty = true;
+        session.flush_if_dirty();
+
+        assert!(session.dirty, "failed persistence must remain retryable");
+        let _ = std::fs::remove_file(blocked_parent);
+        let _ = std::fs::remove_dir(root);
     }
 
     #[test]
