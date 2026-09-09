@@ -1,0 +1,135 @@
+name: Maintenance Split API Parser
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+    paths:
+      - .github/workflows/maintenance-split-api-parser.yml
+
+permissions:
+  contents: write
+
+jobs:
+  refactor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Extract pure API parsers
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          api = Path("src-tauri/src/api/mod.rs")
+          text = api.read_text()
+
+          if "mod parser;" in text:
+              raise SystemExit("parser module already exists")
+
+          lrc_start_marker = "fn parse_lrc(raw: &str) -> Vec<LyricLine> {"
+          lrc_end_marker = "#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct QrCheckResult"
+          lrc_start = text.find(lrc_start_marker)
+          lrc_end = text.find(lrc_end_marker, lrc_start)
+          if lrc_start < 0 or lrc_end < 0:
+              raise SystemExit("LRC parser block boundaries not found")
+          lrc_block = text[lrc_start:lrc_end].rstrip() + "\n\n"
+          text = text[:lrc_start] + text[lrc_end:]
+
+          parser_start_marker = "fn parse_recommend_songs(json: &Value) -> Vec<Track> {"
+          parser_end_marker = "/// NetEase anonymous username = base64"
+          parser_start = text.find(parser_start_marker)
+          parser_end = text.find(parser_end_marker, parser_start)
+          if parser_start < 0 or parser_end < 0:
+              raise SystemExit("JSON parser block boundaries not found")
+          json_block = text[parser_start:parser_end].rstrip() + "\n"
+          text = text[:parser_start] + text[parser_end:]
+
+          parser_body = lrc_block + json_block
+          parser_body = re.sub(r"(?m)^fn ([a-zA-Z0-9_]+)\(", r"pub(super) fn \1(", parser_body)
+
+          parser_file = Path("src-tauri/src/api/parser.rs")
+          if parser_file.exists():
+              raise SystemExit("api/parser.rs already exists")
+          parser_file.write_text(
+              "//! Pure response parsing and normalization helpers.\n\n"
+              "use crate::models::{LyricLine, PlaylistCard, SongComment, Track, TrackPrivilege};\n"
+              "use serde_json::Value;\n\n"
+              + parser_body
+              + "\n#[cfg(test)]\nmod tests {\n"
+              "    use super::*;\n"
+              "    use serde_json::json;\n\n"
+              "    #[test]\n"
+              "    fn cover_urls_are_https() {\n"
+              "        assert_eq!(normalize_cover_url(\"http://p1.music.126.net/a.jpg\"), \"https://p1.music.126.net/a.jpg\");\n"
+              "        assert_eq!(normalize_cover_url(\"//p1.music.126.net/a.jpg\"), \"https://p1.music.126.net/a.jpg\");\n"
+              "        assert_eq!(normalize_cover_url(\"https://p1.music.126.net/a.jpg\"), \"https://p1.music.126.net/a.jpg\");\n"
+              "    }\n\n"
+              "    #[test]\n"
+              "    fn lrc_parser_sorts_and_expands_timestamps() {\n"
+              "        let lines = parse_lrc(\"[00:02.00]later\\n[00:01.00][00:03.00]multi\");\n"
+              "        assert_eq!(lines.len(), 3);\n"
+              "        assert_eq!(lines[0].time_ms, 1000);\n"
+              "        assert_eq!(lines[0].text, \"multi\");\n"
+              "        assert_eq!(lines[1].time_ms, 2000);\n"
+              "        assert_eq!(lines[2].time_ms, 3000);\n"
+              "    }\n\n"
+              "    #[test]\n"
+              "    fn privilege_mapping_keeps_gray_and_trial_semantics() {\n"
+              "        assert_eq!(map_privilege(Some(&json!({\"st\": -1, \"pl\": 1, \"fee\": 0}))), TrackPrivilege::Gray);\n"
+              "        assert_eq!(map_privilege(Some(&json!({\"st\": 0, \"pl\": 1, \"fee\": 1}))), TrackPrivilege::Trial);\n"
+              "        assert_eq!(map_privilege(None), TrackPrivilege::Playable);\n"
+              "    }\n"
+              "}\n"
+          )
+
+          text = text.replace("mod session;\n", "mod parser;\nmod session;\n", 1)
+          text = text.replace(
+              "use crate::models::{\n    CommentPage, HomeFeed, LyricLine, LyricPayload, PlayUrl, PlayVia, PlaylistCard, SongComment,\n    Track, TrackPrivilege,\n};",
+              "use crate::models::{\n    CommentPage, HomeFeed, LyricPayload, PlayUrl, PlayVia, PlaylistCard, Track, TrackPrivilege,\n};\nuse parser::{\n    json_id, normalize_cover_url, parse_comment, parse_lrc, parse_personalized,\n    parse_playlist_card, parse_playlist_tracks, parse_recent_playlist_list, parse_recent_song_list,\n    parse_recommend_resource, parse_recommend_songs, parse_song_value, parse_top_playlists,\n};",
+              1,
+          )
+          api.write_text(text)
+          PY
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --all-features
+
+      - name: Commit parser extraction
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src-tauri/src/api/mod.rs src-tauri/src/api/parser.rs
+          git diff --cached --check
+          git commit -m "refactor: extract NetEase response parsers"
+          git push origin HEAD:refactor/v0.3-maintenance
