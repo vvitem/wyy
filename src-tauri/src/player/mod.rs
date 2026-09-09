@@ -34,9 +34,7 @@ impl PlayerState {
         if !self.shuffle || self.queue.len() <= 1 {
             return;
         }
-        self.shuffle_bag = (0..self.queue.len())
-            .filter(|&i| i != self.index)
-            .collect();
+        self.shuffle_bag = (0..self.queue.len()).filter(|&i| i != self.index).collect();
         self.shuffle_bag.shuffle(&mut rand::thread_rng());
     }
 
@@ -169,9 +167,8 @@ impl PlayerState {
                 self.index = prev;
             } else if self.queue.len() > 1 {
                 // No history yet — pick any other track at random.
-                let mut candidates: Vec<usize> = (0..self.queue.len())
-                    .filter(|&i| i != self.index)
-                    .collect();
+                let mut candidates: Vec<usize> =
+                    (0..self.queue.len()).filter(|&i| i != self.index).collect();
                 candidates.shuffle(&mut rand::thread_rng());
                 if let Some(i) = candidates.pop() {
                     self.shuffle_bag.push(self.index);
@@ -245,7 +242,10 @@ mod tests {
         for _ in 0..7 {
             p.next();
             assert_ne!(p.index, start, "first hop must leave start track");
-            assert!(seen.insert(p.index), "shuffle must not repeat within a cycle");
+            assert!(
+                seen.insert(p.index),
+                "shuffle must not repeat within a cycle"
+            );
             assert!(p.playing);
         }
     }
@@ -276,11 +276,7 @@ mod tests {
         let bag_len = p.shuffle_bag.len();
 
         // Frontend reloads URL via play_track for the already-selected track.
-        p.play_track(
-            tracks[after_next].clone(),
-            tracks,
-            Some(PlayVia::Official),
-        );
+        p.play_track(tracks[after_next].clone(), tracks, Some(PlayVia::Official));
         assert_eq!(p.index, after_next);
         assert_eq!(p.shuffle_bag.len(), bag_len);
     }
@@ -310,12 +306,7 @@ mod tests {
         let tracks: Vec<Track> = (0..3).map(|i| track(&i.to_string())).collect();
         let mut p = PlayerState::default();
         p.play_track(tracks[1].clone(), tracks.clone(), None);
-        let extended = vec![
-            track("0"),
-            track("1"),
-            track("2"),
-            track("3"),
-        ];
+        let extended = vec![track("0"), track("1"), track("2"), track("3")];
         p.set_queue_keep_current(extended);
         assert_eq!(p.index, 1);
         assert_eq!(p.queue[p.index].id, "1");

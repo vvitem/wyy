@@ -1,6 +1,8 @@
 use crate::api::{AccountProfile, QrCheckResult};
 use crate::auth;
-use crate::models::{CloudPage, HomeFeed, PlayUrl, PlayerSnapshot, PlaylistDetail, Track, PlaylistCard};
+use crate::models::{
+    CloudPage, HomeFeed, PlayUrl, PlayerSnapshot, PlaylistCard, PlaylistDetail, Track,
+};
 use crate::unblock;
 use crate::AppState;
 use std::sync::Arc;
@@ -169,7 +171,10 @@ pub async fn get_songs_detail(
     let mut client = state.client.lock().await;
     let mut out = Vec::with_capacity(parsed.len());
     for chunk in parsed.chunks(200) {
-        let part = client.songs_detail(chunk).await.map_err(|e| e.to_string())?;
+        let part = client
+            .songs_detail(chunk)
+            .await
+            .map_err(|e| e.to_string())?;
         out.extend(part);
     }
     Ok(out)
@@ -249,7 +254,9 @@ pub async fn player_set_shuffle(
 }
 
 #[tauri::command]
-pub async fn player_cycle_repeat(state: State<'_, Arc<AppState>>) -> Result<PlayerSnapshot, String> {
+pub async fn player_cycle_repeat(
+    state: State<'_, Arc<AppState>>,
+) -> Result<PlayerSnapshot, String> {
     let mut player = state.player.lock().await;
     player.cycle_repeat();
     Ok(player.snapshot())
@@ -286,7 +293,10 @@ pub async fn get_song_lyric(
     track_id: String,
 ) -> Result<crate::models::LyricPayload, String> {
     let mut client = state.client.lock().await;
-    client.song_lyric(&track_id).await.map_err(|e| e.to_string())
+    client
+        .song_lyric(&track_id)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

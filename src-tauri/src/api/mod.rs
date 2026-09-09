@@ -86,10 +86,7 @@ impl CookieBag {
     }
 
     pub fn csrf(&self) -> String {
-        self.cookies
-            .get("__csrf")
-            .cloned()
-            .unwrap_or_default()
+        self.cookies.get("__csrf").cloned().unwrap_or_default()
     }
 
     pub fn merge_set_cookie_line(&mut self, line: &str) -> bool {
@@ -257,10 +254,7 @@ impl NeteaseClient {
         let device_id = format!("{:x}", rand::random::<u128>());
         let username = anon_username(&device_id);
         let json = self
-            .weapi_post(
-                "/weapi/register/anonimous",
-                json!({ "username": username }),
-            )
+            .weapi_post("/weapi/register/anonimous", json!({ "username": username }))
             .await?;
         // Also try /api path style used by some clients
         if !self.cookies.cookies.contains_key("MUSIC_A") {
@@ -298,7 +292,10 @@ impl NeteaseClient {
         );
         headers.insert("Origin", HeaderValue::from_static("https://music.163.com"));
         headers.insert("Accept", HeaderValue::from_static("*/*"));
-        let _ = headers.insert("Accept-Language", HeaderValue::from_static("zh-CN,zh;q=0.9"));
+        let _ = headers.insert(
+            "Accept-Language",
+            HeaderValue::from_static("zh-CN,zh;q=0.9"),
+        );
         // Cookie header is managed by the Jar — do not set manually.
         headers
     }
@@ -333,7 +330,11 @@ impl NeteaseClient {
             .await
             .map_err(|e| ApiError::Network(e.to_string()))?;
 
-        let set_cookie_count = res.headers().get_all(reqwest::header::SET_COOKIE).iter().count();
+        let set_cookie_count = res
+            .headers()
+            .get_all(reqwest::header::SET_COOKIE)
+            .iter()
+            .count();
         if self.cookies.merge_from_headers(res.headers()) {
             self.mark_cookies_dirty();
         }
@@ -477,10 +478,7 @@ impl NeteaseClient {
             return Ok(None);
         }
         // Prefer the common account endpoint; fall back to /w/ variant.
-        let json = match self
-            .weapi_post("/weapi/nuser/account/get", json!({}))
-            .await
-        {
+        let json = match self.weapi_post("/weapi/nuser/account/get", json!({})).await {
             Ok(v) => v,
             Err(_) => {
                 self.weapi_post("/weapi/w/nuser/account/get", json!({}))
@@ -616,15 +614,22 @@ impl NeteaseClient {
         })
     }
 
-    pub async fn playlist_detail(&mut self, id: &str) -> Result<crate::models::PlaylistDetail, ApiError> {
-        let pid: i64 = id.parse().map_err(|_| ApiError::Parse("bad playlist id".into()))?;
+    pub async fn playlist_detail(
+        &mut self,
+        id: &str,
+    ) -> Result<crate::models::PlaylistDetail, ApiError> {
+        let pid: i64 = id
+            .parse()
+            .map_err(|_| ApiError::Parse("bad playlist id".into()))?;
         let json = self
             .weapi_post(
                 "/weapi/v6/playlist/detail",
                 json!({ "id": pid, "n": 500, "s": 8 }),
             )
             .await?;
-        let pl = json.get("playlist").ok_or_else(|| ApiError::Parse("no playlist".into()))?;
+        let pl = json
+            .get("playlist")
+            .ok_or_else(|| ApiError::Parse("no playlist".into()))?;
         let playlist = PlaylistCard {
             id: pl
                 .get("id")
@@ -642,19 +647,13 @@ impl NeteaseClient {
                     .and_then(|u| u.as_str())
                     .unwrap_or(""),
             ),
-            track_count: pl
-                .get("trackCount")
-                .and_then(|c| c.as_u64())
-                .unwrap_or(0) as u32,
+            track_count: pl.get("trackCount").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
             creator_id: pl
                 .pointer("/creator/userId")
                 .and_then(|v| v.as_i64())
                 .map(|n| n.to_string())
                 .unwrap_or_default(),
-            special_type: pl
-                .get("specialType")
-                .and_then(|c| c.as_u64())
-                .unwrap_or(0) as u32,
+            special_type: pl.get("specialType").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
         };
         let subscribed = pl
             .get("subscribed")
@@ -664,16 +663,12 @@ impl NeteaseClient {
         let mut tracks = parse_playlist_tracks(&json);
         if tracks.is_empty() {
             // Some responses only have trackIds — fetch song detail
-            if let Some(ids) = pl
-                .get("trackIds")
-                .and_then(|t| t.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|x| x.get("id").and_then(|i| i.as_i64()))
-                        .take(100)
-                        .collect::<Vec<_>>()
-                })
-            {
+            if let Some(ids) = pl.get("trackIds").and_then(|t| t.as_array()).map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.get("id").and_then(|i| i.as_i64()))
+                    .take(100)
+                    .collect::<Vec<_>>()
+            }) {
                 if !ids.is_empty() {
                     tracks = self.songs_detail(&ids).await.unwrap_or_default();
                 }
@@ -706,7 +701,12 @@ impl NeteaseClient {
         Ok(songs.iter().filter_map(parse_song_value).collect())
     }
 
-    pub async fn search_songs(&mut self, keyword: &str, limit: u32, offset: u32) -> Result<Vec<Track>, ApiError> {
+    pub async fn search_songs(
+        &mut self,
+        keyword: &str,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<Track>, ApiError> {
         let json = self
             .weapi_post(
                 "/weapi/cloudsearch/pc",
@@ -765,7 +765,9 @@ impl NeteaseClient {
     }
 
     pub async fn fm_trash(&mut self, song_id: &str) -> Result<(), ApiError> {
-        let id: i64 = song_id.parse().map_err(|_| ApiError::Parse("bad id".into()))?;
+        let id: i64 = song_id
+            .parse()
+            .map_err(|_| ApiError::Parse("bad id".into()))?;
         let _ = self
             .weapi_post(
                 "/weapi/radio/trash/add",
@@ -792,23 +794,17 @@ impl NeteaseClient {
                             id: p.get("id")?.as_i64()?.to_string(),
                             name: p.get("name")?.as_str()?.to_string(),
                             cover_url: normalize_cover_url(
-                                p.get("coverImgUrl")
-                                    .and_then(|u| u.as_str())
-                                    .unwrap_or(""),
+                                p.get("coverImgUrl").and_then(|u| u.as_str()).unwrap_or(""),
                             ),
-                            track_count: p
-                                .get("trackCount")
-                                .and_then(|c| c.as_u64())
-                                .unwrap_or(0) as u32,
+                            track_count: p.get("trackCount").and_then(|c| c.as_u64()).unwrap_or(0)
+                                as u32,
                             creator_id: p
                                 .pointer("/creator/userId")
                                 .and_then(|v| v.as_i64())
                                 .map(|n| n.to_string())
                                 .unwrap_or_default(),
-                            special_type: p
-                                .get("specialType")
-                                .and_then(|c| c.as_u64())
-                                .unwrap_or(0) as u32,
+                            special_type: p.get("specialType").and_then(|c| c.as_u64()).unwrap_or(0)
+                                as u32,
                         })
                     })
                     .collect()
@@ -987,10 +983,7 @@ impl NeteaseClient {
     pub async fn record_recent_songs(&mut self, limit: u32) -> Result<Vec<Track>, ApiError> {
         let limit = limit.clamp(1, 100);
         let json = self
-            .weapi_post(
-                "/weapi/play-record/song/list",
-                json!({ "limit": limit }),
-            )
+            .weapi_post("/weapi/play-record/song/list", json!({ "limit": limit }))
             .await?;
         let code = json.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
         if code != 200 {
@@ -1057,9 +1050,7 @@ impl NeteaseClient {
             .parse()
             .map_err(|_| ApiError::Parse("bad track id".into()))?;
         // Official clients put alg/trackId/like/time on the query string as well as body.
-        let path = format!(
-            "/weapi/radio/like?alg=itembased&trackId={id}&like={like}&time=25"
-        );
+        let path = format!("/weapi/radio/like?alg=itembased&trackId={id}&like={like}&time=25");
         let json = self
             .weapi_post(
                 &path,
@@ -1156,7 +1147,10 @@ impl NeteaseClient {
                 json!({ "limit": limit, "offset": offset }),
             )
             .await?;
-        let has_more = json.get("hasMore").and_then(|h| h.as_bool()).unwrap_or(false);
+        let has_more = json
+            .get("hasMore")
+            .and_then(|h| h.as_bool())
+            .unwrap_or(false);
         let data = json.get("data").and_then(|d| d.as_array());
         let tracks = data
             .map(|arr| {
@@ -1202,7 +1196,10 @@ impl NeteaseClient {
             return Err(ApiError::NotPlayable);
         }
 
-        let id: i64 = track.id.parse().map_err(|_| ApiError::Parse("bad id".into()))?;
+        let id: i64 = track
+            .id
+            .parse()
+            .map_err(|_| ApiError::Parse("bad id".into()))?;
         let json = self
             .weapi_post(
                 "/weapi/song/enhance/player/url/v1",
@@ -1430,10 +1427,7 @@ fn parse_comment(v: &Value, is_hot: bool) -> Option<SongComment> {
             .unwrap_or("网易云用户")
             .to_string(),
         avatar_url: normalize_cover_url(
-            user
-                .get("avatarUrl")
-                .and_then(|a| a.as_str())
-                .unwrap_or(""),
+            user.get("avatarUrl").and_then(|a| a.as_str()).unwrap_or(""),
         ),
         is_hot,
     })
@@ -1453,10 +1447,7 @@ fn parse_playlist_card(p: &Value) -> Option<PlaylistCard> {
                 .and_then(|u| u.as_str())
                 .unwrap_or(""),
         ),
-        track_count: p
-            .get("trackCount")
-            .and_then(|c| c.as_u64())
-            .unwrap_or(0) as u32,
+        track_count: p.get("trackCount").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
         creator_id: p
             .pointer("/creator/userId")
             .and_then(|v| v.as_i64())
@@ -1467,10 +1458,7 @@ fn parse_playlist_card(p: &Value) -> Option<PlaylistCard> {
                     .map(|n| n.to_string())
             })
             .unwrap_or_default(),
-        special_type: p
-            .get("specialType")
-            .and_then(|c| c.as_u64())
-            .unwrap_or(0) as u32,
+        special_type: p.get("specialType").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
     })
 }
 
@@ -1617,9 +1605,6 @@ fn anon_username(device_id: &str) -> String {
         .map(|(i, b)| b ^ XOR_KEY[i % XOR_KEY.len()])
         .collect();
     let digest = Md5::digest(&xored);
-    let encoded = B64
-        .encode(digest)
-        .replace('/', "_")
-        .replace('+', "-");
+    let encoded = B64.encode(digest).replace('/', "_").replace('+', "-");
     B64.encode(format!("{device_id} {encoded}"))
 }

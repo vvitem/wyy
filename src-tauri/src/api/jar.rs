@@ -13,10 +13,7 @@ pub fn new_jar() -> Arc<Jar> {
 /// Returns true when the bag changed.
 pub fn sync_jar_into_bag(jar: &Jar, bag: &mut CookieBag) -> bool {
     let mut dirty = false;
-    for host in [
-        "https://music.163.com/",
-        "https://interface.music.163.com/",
-    ] {
+    for host in ["https://music.163.com/", "https://interface.music.163.com/"] {
         let Ok(url) = Url::parse(host) else {
             continue;
         };
