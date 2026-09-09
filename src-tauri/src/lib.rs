@@ -6,6 +6,7 @@ mod commands;
 mod crypto;
 mod models;
 mod player;
+mod session_security;
 mod unblock;
 
 use api::NeteaseClient;
@@ -28,9 +29,14 @@ fn cookie_path() -> PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let cookie_path = cookie_path();
+    if let Err(error) = session_security::prepare_cookie_path(&cookie_path) {
+        eprintln!("[wyyyy] failed to harden cookie storage: {error}");
+    }
+
     let state = Arc::new(AppState {
         player: Mutex::new(PlayerState::default()),
-        client: Mutex::new(NeteaseClient::new(cookie_path())),
+        client: Mutex::new(NeteaseClient::new(cookie_path)),
     });
 
     tauri::Builder::default()
