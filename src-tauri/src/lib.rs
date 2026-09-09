@@ -17,9 +17,9 @@ use api::NeteaseClient;
 use player::PlayerState;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::Mutex;
 #[cfg(desktop)]
 use tauri::Manager;
+use tokio::sync::Mutex;
 
 pub struct AppState {
     pub player: Mutex<PlayerState>,
