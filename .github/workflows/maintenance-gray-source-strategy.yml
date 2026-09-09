@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
 
+# retry: 2
 jobs:
   patch-and-verify:
     runs-on: ubuntu-24.04
