@@ -1,5 +1,5 @@
 use crate::models::{PlayUrl, PlayerSnapshot, Track};
-use crate::unblock;
+use crate::unblock::{self, UnblockConfig};
 use crate::AppState;
 use std::sync::Arc;
 use tauri::State;
@@ -10,7 +10,16 @@ pub async fn resolve_play_url(
     track: Track,
 ) -> Result<PlayUrl, String> {
     let client = &state.client;
-    unblock::resolve_play_url(client, &track).await
+    unblock::resolve_play_url(client, &state.unblock, &track).await
+}
+
+#[tauri::command]
+pub async fn set_unblock_config(
+    state: State<'_, Arc<AppState>>,
+    config: UnblockConfig,
+) -> Result<(), String> {
+    state.unblock.set_config(config).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -26,7 +35,7 @@ pub async fn player_play_track(
 ) -> Result<(PlayerSnapshot, PlayUrl), String> {
     let url = {
         let client = &state.client;
-        unblock::resolve_play_url(client, &track).await?
+        unblock::resolve_play_url(client, &state.unblock, &track).await?
     };
     let mut player = state.player.lock().await;
     player.play_track(track, queue, Some(url.via.clone()));
