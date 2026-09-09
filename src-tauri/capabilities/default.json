@@ -19,6 +19,8 @@
     "core:window:allow-start-dragging",
     "core:window:allow-set-focus",
     "store:default",
-    "core:window:allow-hide"
+    "core:window:allow-hide",
+    "global-shortcut:allow-register",
+    "global-shortcut:allow-unregister"
   ]
 }

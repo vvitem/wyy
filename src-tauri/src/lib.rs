@@ -46,7 +46,11 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .setup(|app| {
             #[cfg(desktop)]
-            desktop::setup_tray(app)?;
+            {
+                app.handle()
+                    .plugin(tauri_plugin_global_shortcut::Builder::new().build())?;
+                desktop::setup_tray(app)?;
+            }
             Ok(())
         })
         .manage(state)
