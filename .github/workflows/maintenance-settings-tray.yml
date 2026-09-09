@@ -48,13 +48,6 @@ jobs:
           from pathlib import Path
           import json
 
-          def replace_once(path, old, new, label):
-              file = Path(path)
-              text = file.read_text()
-              if old not in text:
-                  raise SystemExit(f'{label} anchor missing')
-              file.write_text(text.replace(old, new, 1))
-
           sidebar = Path('src/components/Sidebar.tsx')
           text = sidebar.read_text()
           text = text.replace('import { IconPlus } from "./Icon";', 'import { IconPlus, IconSliders } from "./Icon";')
@@ -128,11 +121,14 @@ jobs:
       - name: Install Linux system dependencies
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
-      - name: Rust checks
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
-          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features --locked -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml --all-features --locked
+      - name: Rust format check
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Rust clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features --locked -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --all-features --locked
 
       - name: Commit integration
         shell: bash
