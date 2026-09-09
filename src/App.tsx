@@ -62,6 +62,7 @@ import { CloudView } from "./features/CloudView";
 import { RecentView } from "./features/RecentView";
 import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
+import { useAudioPreferences } from "./lib/useAudioPreferences";
 import "./App.css";
 
 const emptySnapshot: PlayerSnapshot = {
@@ -104,30 +105,11 @@ function App() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [positionMs, setPositionMs] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
-  const [volume, setVolume] = useState(() => {
-    try {
-      const raw = localStorage.getItem("wyyyy.volume");
-      // Fresh install: getItem is null → Number(null) === 0, must not treat as mute.
-      if (raw === null || raw === "") return 0.3;
-      const v = Number(raw);
-      return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
-    } catch {
-      return 0.3;
-    }
-  });
-  const [muted, setMuted] = useState(() => {
-    try {
-      const raw = localStorage.getItem("wyyyy.muted");
-      if (raw === null) return false;
-      return raw === "1";
-    } catch {
-      return false;
-    }
-  });
+  const { volume, setVolume, muted, setMuted, volumeBeforeMute } =
+    useAudioPreferences();
   const [seeking, setSeeking] = useState(false);
   const seekingRef = useRef(false);
   const positionMsRef = useRef(0);
-  const volumeBeforeMute = useRef(0.3);
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
   const likeBusyRef = useRef(false);
   /** Bumps on every play request — stale async URL resolves must not apply. */
@@ -369,15 +351,6 @@ function App() {
     if (!audio) return;
     audio.volume = muted ? 0 : volume;
   }, [audio, volume, muted]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("wyyyy.volume", String(volume));
-      localStorage.setItem("wyyyy.muted", muted ? "1" : "0");
-    } catch {
-      /* ignore */
-    }
-  }, [volume, muted]);
 
   const stopAudioElement = useCallback((el: HTMLAudioElement) => {
     el.pause();
