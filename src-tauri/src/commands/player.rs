@@ -33,13 +33,54 @@ pub async fn player_play_track(
     track: Track,
     queue: Vec<Track>,
 ) -> Result<(PlayerSnapshot, PlayUrl), String> {
-    let url = {
-        let client = &state.client;
-        unblock::resolve_play_url(client, &state.unblock, &track).await?
+    let mut effective_queue = if queue.is_empty() {
+        vec![track.clone()]
+    } else {
+        queue
     };
+    let start_index = effective_queue
+        .iter()
+        .position(|candidate| candidate.id == track.id)
+        .unwrap_or_else(|| {
+            effective_queue.insert(0, track.clone());
+            0
+        });
+    let skip_failures = state.unblock.should_skip_failures().await;
+    let attempts = if skip_failures {
+        effective_queue.len()
+    } else {
+        1
+    };
+    let mut last_error = None;
+
+    // Resolve at most one complete queue cycle. This mirrors Kumone's automatic
+    // advance behavior without allowing an all-gray queue to recurse forever.
+    for offset in 0..attempts {
+        let index = (start_index + offset) % effective_queue.len();
+        let candidate = effective_queue[index].clone();
+        match unblock::resolve_play_url(&state.client, &state.unblock, &candidate).await {
+            Ok(url) => {
+                let mut player = state.player.lock().await;
+                player.play_track(
+                    candidate,
+                    effective_queue.clone(),
+                    Some(url.via.clone()),
+                );
+                return Ok((player.snapshot(), url));
+            }
+            Err(error) => {
+                last_error = Some(error);
+                if !skip_failures {
+                    break;
+                }
+            }
+        }
+    }
+
     let mut player = state.player.lock().await;
-    player.play_track(track, queue, Some(url.via.clone()));
-    Ok((player.snapshot(), url))
+    player.playing = false;
+    player.via = None;
+    Err(last_error.unwrap_or_else(|| "当前队列没有可播放歌曲".into()))
 }
 
 #[tauri::command]
