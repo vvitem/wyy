@@ -5,7 +5,13 @@ import {
 } from "@tauri-apps/plugin-global-shortcut";
 import type { AppSettings } from "./settings";
 
-export type GlobalShortcutAction = "toggle" | "previous" | "next" | "mute";
+export type GlobalShortcutAction =
+  | "toggle"
+  | "previous"
+  | "next"
+  | "mute"
+  | "volume-up"
+  | "volume-down";
 
 export type GlobalShortcutBinding = {
   shortcut: string;
@@ -22,6 +28,8 @@ export function buildGlobalShortcutBindings(
     { shortcut: settings.previous.trim(), action: "previous" },
     { shortcut: settings.next.trim(), action: "next" },
     { shortcut: settings.mute.trim(), action: "mute" },
+    { shortcut: settings.volumeUp.trim(), action: "volume-up" },
+    { shortcut: settings.volumeDown.trim(), action: "volume-down" },
   ];
 
   const seen = new Set<string>();
