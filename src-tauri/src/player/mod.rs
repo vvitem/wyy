@@ -6,7 +6,6 @@ pub struct PlayerState {
     pub queue: Vec<Track>,
     pub index: usize,
     pub playing: bool,
-    pub position_ms: u64,
     pub shuffle: bool,
     pub repeat: RepeatMode,
     pub via: Option<PlayVia>,
@@ -21,7 +20,9 @@ impl PlayerState {
         PlayerSnapshot {
             current: self.queue.get(self.index).cloned(),
             playing: self.playing,
-            position_ms: self.position_ms,
+            // Playback time belongs to the singleton HTMLAudioElement in the frontend.
+            // Keep this compatibility field until PlayerSnapshot is versioned/trimmed.
+            position_ms: 0,
             shuffle: self.shuffle,
             repeat: self.repeat,
             queue_len: self.queue.len(),
@@ -62,7 +63,6 @@ impl PlayerState {
                 .unwrap_or(0);
         }
         self.playing = true;
-        self.position_ms = 0;
         self.via = via;
 
         // Reloading the already-selected track (e.g. resolve URL after next)
@@ -119,7 +119,6 @@ impl PlayerState {
                 }
             }
         }
-        self.position_ms = 0;
         self.playing = true;
         self.via = None;
     }
@@ -157,10 +156,8 @@ impl PlayerState {
         if self.queue.is_empty() {
             return;
         }
-        if self.position_ms > 3_000 {
-            self.position_ms = 0;
-            return;
-        }
+        // The frontend owns playback position and decides whether “previous” means
+        // restart-current (>3s) or navigate to the previous queue item.
         if self.shuffle {
             if let Some(prev) = self.shuffle_history.pop() {
                 self.shuffle_bag.push(self.index);
@@ -182,7 +179,6 @@ impl PlayerState {
                 self.index - 1
             };
         }
-        self.position_ms = 0;
         self.playing = true;
         self.via = None;
     }
@@ -195,7 +191,6 @@ impl PlayerState {
             self.shuffle_history.clear();
         }
         self.index = index;
-        self.position_ms = 0;
         self.playing = true;
         self.via = None;
         self.rebuild_shuffle_bag();
@@ -311,5 +306,14 @@ mod tests {
         assert_eq!(p.index, 1);
         assert_eq!(p.queue[p.index].id, "1");
         assert_eq!(p.queue.len(), 4);
+    }
+
+    #[test]
+    fn snapshot_does_not_claim_backend_playback_progress() {
+        let tracks = vec![track("0")];
+        let mut p = PlayerState::default();
+        p.play_track(tracks[0].clone(), tracks, None);
+
+        assert_eq!(p.snapshot().position_ms, 0);
     }
 }
