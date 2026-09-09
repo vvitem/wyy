@@ -1,10 +1,16 @@
 import type { AppSettings } from "../lib/settings";
+import type { AppUpdaterState } from "../lib/useAppUpdater";
 import "./SettingsView.css";
 
 interface Props {
   settings: AppSettings;
   onChange: (settings: AppSettings) => void;
   onOpenMiniPlayer?: () => void;
+  updaterState?: AppUpdaterState;
+  updaterConfigured?: boolean;
+  onCheckUpdate?: () => void;
+  onDownloadUpdate?: () => void;
+  onInstallUpdate?: () => void;
 }
 
 function Toggle({
@@ -57,7 +63,40 @@ function ShortcutInput({
   );
 }
 
-export function SettingsView({ settings, onChange, onOpenMiniPlayer }: Props) {
+function updateStatus(state?: AppUpdaterState) {
+  if (!state) return "等待检查";
+  switch (state.phase) {
+    case "not-configured":
+      return "请先配置更新源和签名公钥";
+    case "checking":
+      return "正在检查更新…";
+    case "up-to-date":
+      return "当前已经是最新版本";
+    case "available":
+      return state.update ? `发现 ${state.update.version}` : "发现新版本";
+    case "downloading":
+      return "正在下载并校验签名…";
+    case "downloaded":
+      return state.update ? `${state.update.version} 已下载` : "更新已下载";
+    case "installing":
+      return "正在安装，即将重启…";
+    case "error":
+      return state.error || "更新失败";
+    default:
+      return "等待检查";
+  }
+}
+
+export function SettingsView({
+  settings,
+  onChange,
+  onOpenMiniPlayer,
+  updaterState,
+  updaterConfigured = false,
+  onCheckUpdate,
+  onDownloadUpdate,
+  onInstallUpdate,
+}: Props) {
   const updateGeneral = (partial: Partial<AppSettings["general"]>) =>
     onChange({
       ...settings,
@@ -75,6 +114,27 @@ export function SettingsView({ settings, onChange, onOpenMiniPlayer }: Props) {
       ...settings,
       miniPlayer: { ...settings.miniPlayer, ...partial },
     });
+
+  const updateUpdates = (partial: Partial<AppSettings["updates"]>) =>
+    onChange({
+      ...settings,
+      updates: { ...settings.updates, ...partial },
+    });
+
+  const updateUnblock = (partial: Partial<AppSettings["unblock"]>) =>
+    onChange({
+      ...settings,
+      unblock: { ...settings.unblock, ...partial },
+    });
+
+  const progress = updaterState?.contentLength
+    ? Math.min(
+        100,
+        Math.round(
+          ((updaterState.downloaded || 0) / updaterState.contentLength) * 100,
+        ),
+      )
+    : null;
 
   return (
     <section className="settings-view" aria-labelledby="settings-title">
@@ -249,24 +309,106 @@ export function SettingsView({ settings, onChange, onOpenMiniPlayer }: Props) {
         <section className="settings-card">
           <div className="settings-card__head">
             <div>
-              <h2>更新</h2>
-              <p>使用签名更新包进行安全更新。</p>
+              <h2>自动更新</h2>
+              <p>签名校验后下载，安装动作仍由你确认。</p>
             </div>
-            <span className="settings-badge">下一阶段</span>
+            <span className={`settings-badge ${updaterConfigured ? "is-ready" : ""}`}>
+              {updaterConfigured ? "已配置" : "需配置源"}
+            </span>
           </div>
           <div className="settings-row">
             <div>
               <strong>启动时检查更新</strong>
-              <p>
-                当前渠道：{settings.updates.channel === "stable" ? "Stable" : "Beta"}
-              </p>
+              <p>启动 5 秒后后台检查，不阻塞首页。</p>
             </div>
             <Toggle
               label="启动时检查更新"
               checked={settings.updates.autoCheck}
-              onChange={() => undefined}
-              disabled
+              onChange={(autoCheck) => updateUpdates({ autoCheck })}
             />
+          </div>
+          <div className="settings-row">
+            <div>
+              <strong>自动下载</strong>
+              <p>发现新版本后自动下载并验证签名，不会自动安装。</p>
+            </div>
+            <Toggle
+              label="自动下载更新"
+              checked={settings.updates.autoDownload}
+              onChange={(autoDownload) => updateUpdates({ autoDownload })}
+            />
+          </div>
+          <div className="settings-row">
+            <div>
+              <strong>更新渠道</strong>
+              <p>更新源可使用 {'{channel}'} 占位符。</p>
+            </div>
+            <select
+              className="settings-select"
+              value={settings.updates.channel}
+              onChange={(event) =>
+                updateUpdates({
+                  channel: event.target.value === "beta" ? "beta" : "stable",
+                })
+              }
+              aria-label="更新渠道"
+            >
+              <option value="stable">Stable</option>
+              <option value="beta">Beta</option>
+            </select>
+          </div>
+          <div className="settings-fields">
+            <label>
+              <span>更新源</span>
+              <input
+                className="settings-input settings-input--wide"
+                value={settings.updates.endpoint}
+                placeholder="https://updates.example.com/{channel}/latest.json"
+                onChange={(event) => updateUpdates({ endpoint: event.target.value })}
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              <span>签名公钥</span>
+              <textarea
+                className="settings-input settings-textarea"
+                value={settings.updates.pubkey}
+                placeholder="Tauri updater public key"
+                onChange={(event) => updateUpdates({ pubkey: event.target.value })}
+                spellCheck={false}
+              />
+            </label>
+          </div>
+          <div className="settings-status">
+            <span>{updateStatus(updaterState)}</span>
+            {progress !== null && updaterState?.phase === "downloading" ? (
+              <strong>{progress}%</strong>
+            ) : null}
+          </div>
+          {progress !== null && updaterState?.phase === "downloading" ? (
+            <div className="settings-progress" aria-label={`更新下载 ${progress}%`}>
+              <span style={{ width: `${progress}%` }} />
+            </div>
+          ) : null}
+          <div className="settings-actions settings-actions--multi">
+            <button
+              type="button"
+              className="settings-action settings-action--secondary"
+              disabled={updaterState?.phase === "checking" || updaterState?.phase === "downloading"}
+              onClick={onCheckUpdate}
+            >
+              检查更新
+            </button>
+            {updaterState?.phase === "available" ? (
+              <button type="button" className="settings-action" onClick={onDownloadUpdate}>
+                下载更新
+              </button>
+            ) : null}
+            {updaterState?.phase === "downloaded" ? (
+              <button type="button" className="settings-action" onClick={onInstallUpdate}>
+                安装并重启
+              </button>
+            ) : null}
           </div>
         </section>
 
@@ -274,21 +416,67 @@ export function SettingsView({ settings, onChange, onOpenMiniPlayer }: Props) {
           <div className="settings-card__head">
             <div>
               <h2>灰歌处理</h2>
-              <p>官方音源优先，失败后进入可配置的安全回退与自动跳过流程。</p>
+              <p>官方音源优先；灰歌失败后通过自定义 resolver 高置信度匹配并缓存结果。</p>
             </div>
-            <span className="settings-badge">下一阶段</span>
+            <span className="settings-badge is-ready">已接入</span>
+          </div>
+          <div className="settings-row">
+            <div>
+              <strong>启用灰歌回退</strong>
+              <p>未配置 resolver 时仍保留官方播放与失败处理。</p>
+            </div>
+            <Toggle
+              label="启用灰歌回退"
+              checked={settings.unblock.enabled}
+              onChange={(enabled) => updateUnblock({ enabled })}
+            />
           </div>
           <div className="settings-row">
             <div>
               <strong>高置信度匹配</strong>
-              <p>避免同名歌曲或错误版本被自动替换。</p>
+              <p>默认要求 ≥90%，综合歌名、歌手、专辑与时长，避免错歌。</p>
             </div>
             <Toggle
               label="高置信度灰歌匹配"
               checked={settings.unblock.highConfidenceOnly}
-              onChange={() => undefined}
-              disabled
+              onChange={(highConfidenceOnly) => updateUnblock({ highConfidenceOnly })}
             />
+          </div>
+          <div className="settings-row">
+            <div>
+              <strong>回退失败时</strong>
+              <p>自动跳过适合连续播放；停止则保留当前歌曲等待人工处理。</p>
+            </div>
+            <select
+              className="settings-select"
+              value={settings.unblock.failureBehavior}
+              onChange={(event) =>
+                updateUnblock({
+                  failureBehavior: event.target.value === "stop" ? "stop" : "skip",
+                })
+              }
+              aria-label="灰歌失败行为"
+            >
+              <option value="skip">自动跳过</option>
+              <option value="stop">停止播放</option>
+            </select>
+          </div>
+          <div className="settings-fields">
+            <label>
+              <span>自定义 Resolver</span>
+              <input
+                className="settings-input settings-input--wide"
+                value={settings.unblock.customResolverEndpoint}
+                placeholder="https://resolver.example.com/resolve"
+                onChange={(event) =>
+                  updateUnblock({ customResolverEndpoint: event.target.value })
+                }
+                spellCheck={false}
+              />
+              <small>
+                POST 接收 id/name/artists/album/durationMs，返回候选 URL 与匹配元数据；允许 localhost HTTP。
+              </small>
+            </label>
           </div>
         </section>
       </div>
