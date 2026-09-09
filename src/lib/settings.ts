@@ -1,10 +1,11 @@
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
 
 export type CloseBehavior = "tray" | "quit";
 export type UpdateChannel = "stable" | "beta";
+export type GrayFailureBehavior = "skip" | "stop";
 
 export type AppSettings = {
-  version: 1;
+  version: 2;
   general: {
     trayEnabled: boolean;
     closeBehavior: CloseBehavior;
@@ -27,11 +28,15 @@ export type AppSettings = {
     autoCheck: boolean;
     autoDownload: boolean;
     channel: UpdateChannel;
+    endpoint: string;
+    pubkey: string;
   };
   unblock: {
     enabled: boolean;
     highConfidenceOnly: boolean;
     sourcePriority: string[];
+    customResolverEndpoint: string;
+    failureBehavior: GrayFailureBehavior;
   };
 };
 
@@ -59,11 +64,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoCheck: true,
     autoDownload: false,
     channel: "stable",
+    endpoint: "",
+    pubkey: "",
   },
   unblock: {
     enabled: true,
     highConfidenceOnly: true,
-    sourcePriority: ["official", "local", "custom"],
+    sourcePriority: ["official", "custom"],
+    customResolverEndpoint: "",
+    failureBehavior: "skip",
   },
 };
 
@@ -80,7 +89,7 @@ function bool(value: unknown, fallback: boolean) {
 }
 
 function text(value: unknown, fallback: string) {
-  return typeof value === "string" && value.trim() ? value : fallback;
+  return typeof value === "string" ? value.trim() : fallback;
 }
 
 export function migrateAppSettings(value: unknown): AppSettings {
@@ -100,6 +109,9 @@ export function migrateAppSettings(value: unknown): AppSettings {
     trayEnabled && rawClose !== "quit" ? "tray" : "quit";
   const rawChannel = updates.channel;
   const channel: UpdateChannel = rawChannel === "beta" ? "beta" : "stable";
+  const rawFailureBehavior = unblock.failureBehavior;
+  const failureBehavior: GrayFailureBehavior =
+    rawFailureBehavior === "stop" ? "stop" : "skip";
   const sourcePriority = Array.isArray(unblock.sourcePriority)
     ? unblock.sourcePriority.filter(
         (item): item is string => typeof item === "string" && !!item.trim(),
@@ -148,6 +160,8 @@ export function migrateAppSettings(value: unknown): AppSettings {
         DEFAULT_SETTINGS.updates.autoDownload,
       ),
       channel,
+      endpoint: text(updates.endpoint, DEFAULT_SETTINGS.updates.endpoint),
+      pubkey: text(updates.pubkey, DEFAULT_SETTINGS.updates.pubkey),
     },
     unblock: {
       enabled: bool(unblock.enabled, DEFAULT_SETTINGS.unblock.enabled),
@@ -159,6 +173,11 @@ export function migrateAppSettings(value: unknown): AppSettings {
         sourcePriority.length > 0
           ? [...sourcePriority]
           : [...DEFAULT_SETTINGS.unblock.sourcePriority],
+      customResolverEndpoint: text(
+        unblock.customResolverEndpoint,
+        DEFAULT_SETTINGS.unblock.customResolverEndpoint,
+      ),
+      failureBehavior,
     },
   };
 }
