@@ -73,6 +73,9 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev
 
+      - name: Refresh Rust lockfile
+        run: cargo check --manifest-path src-tauri/Cargo.toml --all-features
+
       - name: Rust checks
         run: |
           cargo fmt --manifest-path src-tauri/Cargo.toml --all
