@@ -1,0 +1,97 @@
+name: Maintenance Global Shortcuts
+
+on:
+  push:
+    branches:
+      - refactor/v0.3-maintenance
+    paths:
+      - .github/workflows/maintenance-global-shortcuts.yml
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: refactor/v0.3-maintenance
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Add global shortcut dependencies
+        run: |
+          pnpm add @tauri-apps/plugin-global-shortcut@^2
+          cargo add --manifest-path src-tauri/Cargo.toml --target 'cfg(any(target_os = "macos", windows, target_os = "linux"))' tauri-plugin-global-shortcut@2
+
+      - name: Initialize plugin and permissions
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+
+          lib = Path('src-tauri/src/lib.rs')
+          text = lib.read_text()
+          old = "        .setup(|app| {\n            #[cfg(desktop)]\n            desktop::setup_tray(app)?;\n            Ok(())\n        })\n"
+          new = "        .setup(|app| {\n            #[cfg(desktop)]\n            {\n                app.handle()\n                    .plugin(tauri_plugin_global_shortcut::Builder::new().build())?;\n                desktop::setup_tray(app)?;\n            }\n            Ok(())\n        })\n"
+          if old not in text:
+              raise SystemExit('setup anchor missing')
+          lib.write_text(text.replace(old, new, 1))
+
+          caps = Path('src-tauri/capabilities/default.json')
+          value = json.loads(caps.read_text())
+          for permission in [
+              'global-shortcut:allow-register',
+              'global-shortcut:allow-unregister',
+          ]:
+              if permission not in value['permissions']:
+                  value['permissions'].append(permission)
+          caps.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
+          PY
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend checks
+        run: |
+          pnpm typecheck
+          pnpm test
+          pnpm build
+
+      - name: Install Linux system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Rust checks
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features --locked -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml --all-features --locked
+
+      - name: Commit integration
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/src/lib.rs src-tauri/capabilities/default.json
+          git diff --cached --check
+          git commit -m "feat: add global shortcut plugin foundation"
+          git push origin HEAD:refactor/v0.3-maintenance
