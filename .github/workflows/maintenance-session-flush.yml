@@ -32,55 +32,62 @@ jobs:
           from pathlib import Path
           path = Path('src-tauri/src/api/session.rs')
           text = path.read_text()
-          old = '''    fn flush_if_dirty(&mut self) {
-        if !self.dirty {
-            return;
-        }
-        let _ = persist_cookie_bag(&self.cookie_path, &self.cookies);
-        self.dirty = false;
-    }
-'''
-          new = '''    fn flush_if_dirty(&mut self) {
-        if !self.dirty {
-            return;
-        }
-        match persist_cookie_bag(&self.cookie_path, &self.cookies) {
-            Ok(()) => self.dirty = false,
-            Err(error) => {
-                eprintln!("failed to persist session state; will retry: {error}");
-            }
-        }
-    }
-'''
+          old = "\n".join([
+              "    fn flush_if_dirty(&mut self) {",
+              "        if !self.dirty {",
+              "            return;",
+              "        }",
+              "        let _ = persist_cookie_bag(&self.cookie_path, &self.cookies);",
+              "        self.dirty = false;",
+              "    }",
+              "",
+          ])
+          new = "\n".join([
+              "    fn flush_if_dirty(&mut self) {",
+              "        if !self.dirty {",
+              "            return;",
+              "        }",
+              "        match persist_cookie_bag(&self.cookie_path, &self.cookies) {",
+              "            Ok(()) => self.dirty = false,",
+              "            Err(error) => {",
+              "                eprintln!(\"failed to persist session state; will retry: {error}\");",
+              "            }",
+              "        }",
+              "    }",
+              "",
+          ])
           if text.count(old) != 1:
               raise SystemExit('flush_if_dirty anchor mismatch')
           text = text.replace(old, new, 1)
 
-          anchor = '''    #[test]
-    fn clear_invalidates_in_flight_response_generation() {
-'''
-          test = '''    #[test]
-    fn failed_flush_keeps_session_dirty_for_retry() {
-        let root = std::env::temp_dir().join(format!(
-            "wyyyy-session-flush-test-{}-{}",
-            std::process::id(),
-            rand::random::<u64>()
-        ));
-        std::fs::create_dir_all(&root).expect("create test root");
-        let blocked_parent = root.join("not-a-directory");
-        std::fs::write(&blocked_parent, b"block").expect("create blocking file");
-
-        let mut session = SessionState::new(blocked_parent.join("cookies.json"));
-        session.cookies.cookies.insert("MUSIC_U".into(), "token".into());
-        session.dirty = true;
-        session.flush_if_dirty();
-
-        assert!(session.dirty, "failed persistence must remain retryable");
-        let _ = std::fs::remove_file(blocked_parent);
-        let _ = std::fs::remove_dir(root);
-    }
-
-'''
+          anchor = "\n".join([
+              "    #[test]",
+              "    fn clear_invalidates_in_flight_response_generation() {",
+          ])
+          test = "\n".join([
+              "    #[test]",
+              "    fn failed_flush_keeps_session_dirty_for_retry() {",
+              "        let root = std::env::temp_dir().join(format!(",
+              "            \"wyyyy-session-flush-test-{}-{}\",",
+              "            std::process::id(),",
+              "            rand::random::<u64>()",
+              "        ));",
+              "        std::fs::create_dir_all(&root).expect(\"create test root\");",
+              "        let blocked_parent = root.join(\"not-a-directory\");",
+              "        std::fs::write(&blocked_parent, b\"block\").expect(\"create blocking file\");",
+              "",
+              "        let mut session = SessionState::new(blocked_parent.join(\"cookies.json\"));",
+              "        session.cookies.cookies.insert(\"MUSIC_U\".into(), \"token\".into());",
+              "        session.dirty = true;",
+              "        session.flush_if_dirty();",
+              "",
+              "        assert!(session.dirty, \"failed persistence must remain retryable\");",
+              "        let _ = std::fs::remove_file(blocked_parent);",
+              "        let _ = std::fs::remove_dir(root);",
+              "    }",
+              "",
+              "",
+          ])
           if text.count(anchor) != 1:
               raise SystemExit('test anchor mismatch')
           text = text.replace(anchor, test + anchor, 1)
