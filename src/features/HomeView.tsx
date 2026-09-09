@@ -79,6 +79,7 @@ export function HomeView({
   const [songHits, setSongHits] = useState<Track[] | null>(null);
   const [playlistHits, setPlaylistHits] = useState<PlaylistCard[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     const q = committed.trim();
@@ -86,21 +87,34 @@ export function HomeView({
       setSongHits(null);
       setPlaylistHits(null);
       setSearching(false);
+      setSearchError(null);
       return;
     }
     let cancelled = false;
     setSearching(true);
+    setSearchError(null);
     setSongHits(null);
     setPlaylistHits(null);
     void (async () => {
-      const [songs, playlists] = await Promise.all([
-        searchSongs(q),
-        searchPlaylists(q),
-      ]);
-      if (!cancelled) {
-        setSongHits(songs);
-        setPlaylistHits(playlists);
-        setSearching(false);
+      try {
+        const [songs, playlists] = await Promise.all([
+          searchSongs(q),
+          searchPlaylists(q),
+        ]);
+        if (!cancelled) {
+          setSongHits(songs);
+          setPlaylistHits(playlists);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setSongHits([]);
+          setPlaylistHits([]);
+          setSearchError(
+            error instanceof Error ? error.message : String(error) || "搜索失败",
+          );
+        }
+      } finally {
+        if (!cancelled) setSearching(false);
       }
     })();
     return () => {
@@ -124,6 +138,7 @@ export function HomeView({
       return;
     }
     setSearching(true);
+    setSearchError(null);
     setSongHits(null);
     setPlaylistHits(null);
     setCommitted(q);
@@ -157,7 +172,7 @@ export function HomeView({
         <section className="home__section" aria-label="搜索结果">
           <div className="home__section-head">
             <h2>搜索 · {keyword}</h2>
-            <span>{searching ? "搜索中…" : countLabel}</span>
+            <span>{searching ? "搜索中…" : searchError ? "搜索失败" : countLabel}</span>
           </div>
 
           <div className="home__tabs" role="tablist" aria-label="搜索分类">
@@ -168,7 +183,7 @@ export function HomeView({
               className={searchTab === "songs" ? "is-active" : undefined}
               onClick={() => setSearchTab("songs")}
             >
-              歌曲{!searching && songHits ? ` · ${songCount}` : ""}
+              歌曲{!searching && !searchError && songHits ? ` · ${songCount}` : ""}
             </button>
             <button
               type="button"
@@ -177,12 +192,19 @@ export function HomeView({
               className={searchTab === "playlists" ? "is-active" : undefined}
               onClick={() => setSearchTab("playlists")}
             >
-              歌单{!searching && playlistHits ? ` · ${playlistCount}` : ""}
+              歌单{!searching && !searchError && playlistHits ? ` · ${playlistCount}` : ""}
             </button>
           </div>
 
           {searching ? (
             <SearchSkeleton mode={searchTab} />
+          ) : searchError ? (
+            <EmptyState
+              title="搜索失败"
+              body={searchError}
+              actionLabel="重试"
+              onAction={() => setSearchGen((n) => n + 1)}
+            />
           ) : searchTab === "songs" ? (
             songCount === 0 ? (
               <EmptyState
@@ -263,7 +285,7 @@ export function HomeView({
                         height={160}
                         loading="lazy"
                         decoding="async"
-                      referrerPolicy="no-referrer"
+                        referrerPolicy="no-referrer"
                       />
                     </span>
                     <div>
