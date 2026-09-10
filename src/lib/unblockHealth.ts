@@ -4,7 +4,8 @@ export type ProviderHealthStatus =
   | "unknown"
   | "healthy"
   | "degraded"
-  | "cooldown";
+  | "cooldown"
+  | "login-required";
 
 export type ProviderHealthSnapshot = {
   source: string;
@@ -30,6 +31,7 @@ export async function getUnblockHealth(): Promise<ProviderHealthSnapshot[]> {
 
 export function providerHealthLabel(health?: ProviderHealthSnapshot) {
   if (!health || health.status === "unknown") return "待检测";
+  if (health.status === "login-required") return "未登录";
   if (health.status === "cooldown") {
     const seconds = Math.ceil(Math.max(0, health.cooldownRemainingMs) / 1000);
     return `熔断 ${seconds}s`;
@@ -40,6 +42,7 @@ export function providerHealthLabel(health?: ProviderHealthSnapshot) {
 
 export function providerHealthDetail(health?: ProviderHealthSnapshot) {
   if (!health) return "尚无运行数据";
+  if (health.status === "login-required") return "绑定 QQ 音乐后自动加入候选";
   const total = health.successes + health.misses + health.errors;
   if (total === 0) return "尚无运行数据";
   const success = `${Math.round(health.successRate * 100)}% 命中`;
