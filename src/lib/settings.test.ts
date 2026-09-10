@@ -32,6 +32,8 @@ describe("migrateAppSettings", () => {
       },
       unblock: {
         highConfidenceOnly: false,
+        validateAudio: false,
+        autoBypassUnhealthy: false,
         mode: "fixed",
         fixedSource: "kugou",
         sourcePriority: ["kugou", "custom"],
@@ -49,6 +51,8 @@ describe("migrateAppSettings", () => {
     expect(value.updates.endpoint).toContain("{channel}");
     expect(value.updates.pubkey).toBe("public-key");
     expect(value.unblock.highConfidenceOnly).toBe(false);
+    expect(value.unblock.validateAudio).toBe(false);
+    expect(value.unblock.autoBypassUnhealthy).toBe(false);
     expect(value.unblock.mode).toBe("fixed");
     expect(value.unblock.fixedSource).toBe("kugou");
     expect(value.unblock.sourcePriority).toEqual(["kugou", "custom"]);
@@ -56,7 +60,7 @@ describe("migrateAppSettings", () => {
     expect(value.unblock.failureBehavior).toBe("stop");
   });
 
-  it("migrates the old official/custom default to built-in providers", () => {
+  it("migrates the old official/custom default to the Bodian fast lane", () => {
     const value = migrateAppSettings({
       version: 2,
       unblock: {
@@ -64,7 +68,36 @@ describe("migrateAppSettings", () => {
         sourcePriority: ["official", "custom"],
       },
     });
-    expect(value.unblock.sourcePriority).toEqual(["pyncmd", "kugou", "custom"]);
+    expect(value.unblock.sourcePriority).toEqual(["bodian", "kugou", "custom"]);
+  });
+
+  it("migrates the v4 automatic defaults away from pyncmd", () => {
+    const value = migrateAppSettings({
+      version: 4,
+      unblock: {
+        enabled: true,
+        mode: "auto",
+        fixedSource: "pyncmd",
+        sourcePriority: ["pyncmd", "kugou", "custom"],
+      },
+    });
+    expect(value.unblock.fixedSource).toBe("bodian");
+    expect(value.unblock.sourcePriority).toEqual(["bodian", "kugou", "custom"]);
+  });
+
+  it("preserves an explicitly fixed compatibility source", () => {
+    const value = migrateAppSettings({
+      version: 4,
+      unblock: {
+        enabled: true,
+        mode: "fixed",
+        fixedSource: "pyncmd",
+        sourcePriority: ["pyncmd"],
+      },
+    });
+    expect(value.unblock.mode).toBe("fixed");
+    expect(value.unblock.fixedSource).toBe("pyncmd");
+    expect(value.unblock.sourcePriority).toEqual(["pyncmd"]);
   });
 
   it("defaults older settings to safe update, gray and volume shortcut behavior", () => {
@@ -80,7 +113,9 @@ describe("migrateAppSettings", () => {
     expect(value.updates.pubkey).toBe("");
     expect(value.unblock.failureBehavior).toBe("skip");
     expect(value.unblock.mode).toBe("auto");
-    expect(value.unblock.fixedSource).toBe("pyncmd");
-    expect(value.unblock.sourcePriority).toEqual(["pyncmd", "kugou", "custom"]);
+    expect(value.unblock.fixedSource).toBe("bodian");
+    expect(value.unblock.sourcePriority).toEqual(["bodian", "kugou", "custom"]);
+    expect(value.unblock.validateAudio).toBe(true);
+    expect(value.unblock.autoBypassUnhealthy).toBe(true);
   });
 });
