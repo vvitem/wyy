@@ -1,0 +1,502 @@
+use super::providers::resolve_source;
+use super::validator::validate_audio_url;
+use crate::api::{ApiError, NeteaseClient};
+use crate::models::{PlayUrl, PlayVia, Track, TrackPrivilege};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+use tokio::sync::{Mutex, RwLock};
+
+const HIT_TTL: Duration = Duration::from_secs(30 * 60);
+const MISS_TTL: Duration = Duration::from_secs(2 * 60);
+const PROVIDER_COOLDOWN: Duration = Duration::from_secs(10 * 60);
+const PROVIDER_FAILURE_THRESHOLD: u32 = 3;
+const EWMA_ALPHA: f64 = 0.25;
+const SUPPORTED_SOURCES: &[&str] = &["bodian", "kugou", "pyncmd", "kuwo", "custom"];
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceMode {
+    #[default]
+    Auto,
+    Fixed,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FailureBehavior {
+    #[default]
+    Skip,
+    Stop,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnblockConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub high_confidence_only: bool,
+    #[serde(default = "default_true")]
+    pub validate_audio: bool,
+    #[serde(default = "default_true")]
+    pub auto_bypass_unhealthy: bool,
+    #[serde(default)]
+    pub mode: SourceMode,
+    #[serde(default = "default_fixed_source")]
+    pub fixed_source: String,
+    #[serde(default = "default_sources")]
+    pub source_priority: Vec<String>,
+    #[serde(default)]
+    pub custom_resolver_endpoint: String,
+    #[serde(default)]
+    pub failure_behavior: FailureBehavior,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+pub(crate) fn default_sources() -> Vec<String> {
+    // Fast lane defaults. pyncmd and Kuwo remain compatibility providers but
+    // are opt-in because they depend on less reliable upstream behavior.
+    vec!["bodian".into(), "kugou".into(), "custom".into()]
+}
+
+fn default_fixed_source() -> String {
+    "bodian".into()
+}
+
+impl Default for UnblockConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            high_confidence_only: true,
+            validate_audio: true,
+            auto_bypass_unhealthy: true,
+            mode: SourceMode::Auto,
+            fixed_source: default_fixed_source(),
+            source_priority: default_sources(),
+            custom_resolver_endpoint: String::new(),
+            failure_behavior: FailureBehavior::Skip,
+        }
+    }
+}
+
+#[derive(Clone)]
+enum CacheValue {
+    Hit(PlayUrl),
+    Miss,
+}
+
+struct CacheEntry {
+    expires_at: Instant,
+    value: CacheValue,
+}
+
+#[derive(Debug, Default)]
+struct ProviderHealth {
+    consecutive_failures: u32,
+    successes: u64,
+    misses: u64,
+    errors: u64,
+    average_latency_ms: Option<f64>,
+    retry_at: Option<Instant>,
+    last_error: Option<String>,
+}
+
+impl ProviderHealth {
+    fn record_latency(&mut self, latency_ms: f64) {
+        self.average_latency_ms = Some(match self.average_latency_ms {
+            Some(previous) => previous * (1.0 - EWMA_ALPHA) + latency_ms * EWMA_ALPHA,
+            None => latency_ms,
+        });
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderHealthSnapshot {
+    pub source: String,
+    pub status: String,
+    pub successes: u64,
+    pub misses: u64,
+    pub errors: u64,
+    pub success_rate: f64,
+    pub average_latency_ms: Option<u64>,
+    pub consecutive_failures: u32,
+    pub cooldown_remaining_ms: u64,
+    pub last_error: Option<String>,
+}
+
+pub struct UnblockRuntime {
+    config: RwLock<UnblockConfig>,
+    cache: Mutex<HashMap<String, CacheEntry>>,
+    health: Mutex<HashMap<String, ProviderHealth>>,
+    pub(crate) http: reqwest::Client,
+}
+
+impl Default for UnblockRuntime {
+    fn default() -> Self {
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(8))
+            .redirect(reqwest::redirect::Policy::limited(4))
+            .user_agent("WYYYY/0.3 gray-fallback-v2")
+            .build()
+            .expect("fallback http client");
+        Self {
+            config: RwLock::new(UnblockConfig::default()),
+            cache: Mutex::new(HashMap::new()),
+            health: Mutex::new(HashMap::new()),
+            http,
+        }
+    }
+}
+
+impl UnblockRuntime {
+    pub async fn set_config(&self, mut config: UnblockConfig) {
+        config.source_priority = normalize_source_priority(config.source_priority);
+        config.fixed_source = normalize_fixed_source(&config.fixed_source);
+        *self.config.write().await = config;
+        self.cache.lock().await.clear();
+    }
+
+    async fn config(&self) -> UnblockConfig {
+        self.config.read().await.clone()
+    }
+
+    pub async fn should_skip_failures(&self) -> bool {
+        self.config.read().await.failure_behavior == FailureBehavior::Skip
+    }
+
+    async fn cached(&self, track_id: &str) -> Option<CacheValue> {
+        let mut cache = self.cache.lock().await;
+        let now = Instant::now();
+        cache.retain(|_, entry| entry.expires_at > now);
+        cache.get(track_id).map(|entry| entry.value.clone())
+    }
+
+    async fn remember(&self, track_id: String, value: CacheValue) {
+        let ttl = match &value {
+            CacheValue::Hit(_) => HIT_TTL,
+            CacheValue::Miss => MISS_TTL,
+        };
+        self.cache.lock().await.insert(
+            track_id,
+            CacheEntry {
+                expires_at: Instant::now() + ttl,
+                value,
+            },
+        );
+    }
+
+    async fn provider_ready(&self, source: &str, bypass_unhealthy: bool) -> bool {
+        if !bypass_unhealthy {
+            return true;
+        }
+        let mut health = self.health.lock().await;
+        let Some(state) = health.get_mut(source) else {
+            return true;
+        };
+        if let Some(retry_at) = state.retry_at {
+            if retry_at > Instant::now() {
+                return false;
+            }
+            state.retry_at = None;
+            state.consecutive_failures = 0;
+        }
+        true
+    }
+
+    async fn provider_succeeded(&self, source: &str, elapsed: Duration) {
+        let mut health = self.health.lock().await;
+        let state = health.entry(source.to_string()).or_default();
+        state.successes = state.successes.saturating_add(1);
+        state.consecutive_failures = 0;
+        state.retry_at = None;
+        state.last_error = None;
+        state.record_latency(elapsed.as_secs_f64() * 1000.0);
+    }
+
+    async fn provider_missed(&self, source: &str, elapsed: Duration) {
+        let mut health = self.health.lock().await;
+        let state = health.entry(source.to_string()).or_default();
+        state.misses = state.misses.saturating_add(1);
+        state.consecutive_failures = 0;
+        state.record_latency(elapsed.as_secs_f64() * 1000.0);
+    }
+
+    async fn provider_failed(
+        &self,
+        source: &str,
+        elapsed: Duration,
+        error: String,
+        auto_bypass_unhealthy: bool,
+    ) {
+        let mut health = self.health.lock().await;
+        let state = health.entry(source.to_string()).or_default();
+        state.errors = state.errors.saturating_add(1);
+        state.consecutive_failures = state.consecutive_failures.saturating_add(1);
+        state.last_error = Some(error);
+        state.record_latency(elapsed.as_secs_f64() * 1000.0);
+        if auto_bypass_unhealthy && state.consecutive_failures >= PROVIDER_FAILURE_THRESHOLD {
+            state.retry_at = Some(Instant::now() + PROVIDER_COOLDOWN);
+        }
+    }
+
+    pub async fn health_snapshot(&self) -> Vec<ProviderHealthSnapshot> {
+        let health = self.health.lock().await;
+        let now = Instant::now();
+        SUPPORTED_SOURCES
+            .iter()
+            .map(|source| {
+                let state = health.get(*source);
+                let successes = state.map(|value| value.successes).unwrap_or(0);
+                let misses = state.map(|value| value.misses).unwrap_or(0);
+                let errors = state.map(|value| value.errors).unwrap_or(0);
+                let total = successes.saturating_add(misses).saturating_add(errors);
+                let cooldown_remaining_ms = state
+                    .and_then(|value| value.retry_at)
+                    .and_then(|retry_at| retry_at.checked_duration_since(now))
+                    .map(|duration| duration.as_millis().min(u64::MAX as u128) as u64)
+                    .unwrap_or(0);
+                let status = if cooldown_remaining_ms > 0 {
+                    "cooldown"
+                } else if errors > 0 && successes == 0 {
+                    "degraded"
+                } else if total == 0 {
+                    "unknown"
+                } else {
+                    "healthy"
+                };
+                ProviderHealthSnapshot {
+                    source: (*source).to_string(),
+                    status: status.to_string(),
+                    successes,
+                    misses,
+                    errors,
+                    success_rate: if total == 0 {
+                        0.0
+                    } else {
+                        successes as f64 / total as f64
+                    },
+                    average_latency_ms: state
+                        .and_then(|value| value.average_latency_ms)
+                        .map(|value| value.max(0.0).round() as u64),
+                    consecutive_failures: state
+                        .map(|value| value.consecutive_failures)
+                        .unwrap_or(0),
+                    cooldown_remaining_ms,
+                    last_error: state.and_then(|value| value.last_error.clone()),
+                }
+            })
+            .collect()
+    }
+}
+
+fn normalize_fixed_source(source: &str) -> String {
+    let source = source.trim().to_ascii_lowercase();
+    if SUPPORTED_SOURCES.contains(&source.as_str()) {
+        source
+    } else {
+        default_fixed_source()
+    }
+}
+
+pub(crate) fn normalize_source_priority(sources: Vec<String>) -> Vec<String> {
+    let mut normalized = Vec::new();
+    for source in sources {
+        let source = source.trim().to_ascii_lowercase();
+        if source == "official" || source.is_empty() || normalized.contains(&source) {
+            continue;
+        }
+        if SUPPORTED_SOURCES.contains(&source.as_str()) {
+            normalized.push(source);
+        }
+    }
+    if normalized.is_empty() {
+        default_sources()
+    } else {
+        normalized
+    }
+}
+
+async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, String> {
+    let config = runtime.config().await;
+    if !config.enabled {
+        return Err("灰歌回退已关闭".into());
+    }
+
+    if let Some(cached) = runtime.cached(&track.id).await {
+        return match cached {
+            CacheValue::Hit(url) => Ok(url),
+            CacheValue::Miss => Err("当前歌曲暂无可用回退音源".into()),
+        };
+    }
+
+    let sources = match config.mode {
+        SourceMode::Auto => config.source_priority.clone(),
+        SourceMode::Fixed => vec![normalize_fixed_source(&config.fixed_source)],
+    };
+
+    for source in &sources {
+        let should_bypass = config.mode == SourceMode::Auto && config.auto_bypass_unhealthy;
+        if !runtime.provider_ready(source, should_bypass).await {
+            continue;
+        }
+        let started = Instant::now();
+        match resolve_source(&runtime.http, source, track, &config).await {
+            Ok(Some(resolved)) => {
+                if config.validate_audio {
+                    match validate_audio_url(
+                        &runtime.http,
+                        track,
+                        &resolved.url,
+                        resolved.duration_ms,
+                    )
+                    .await
+                    {
+                        Ok(validation) => {
+                            let _ = (&validation.content_type, validation.content_length);
+                        }
+                        Err(error) => {
+                            eprintln!(
+                                "[wyyyy] fallback validation source={source} track={} error={error}",
+                                track.id
+                            );
+                            runtime
+                                .provider_failed(
+                                    source,
+                                    started.elapsed(),
+                                    error,
+                                    config.auto_bypass_unhealthy,
+                                )
+                                .await;
+                            continue;
+                        }
+                    }
+                }
+
+                runtime.provider_succeeded(source, started.elapsed()).await;
+                let validation_suffix = if config.validate_audio { " · 已预验证" } else { "" };
+                let message = resolved
+                    .confidence
+                    .map(|score| {
+                        format!(
+                            "已解锁 · {} · {:.0}%{}",
+                            resolved.source,
+                            score * 100.0,
+                            validation_suffix
+                        )
+                    })
+                    .unwrap_or_else(|| format!("已解锁 · {}{}", resolved.source, validation_suffix));
+                let url = PlayUrl {
+                    url: resolved.url,
+                    quality: resolved.quality,
+                    via: PlayVia::Unblock,
+                    message: Some(message),
+                };
+                runtime
+                    .remember(track.id.clone(), CacheValue::Hit(url.clone()))
+                    .await;
+                return Ok(url);
+            }
+            Ok(None) => {
+                runtime.provider_missed(source, started.elapsed()).await;
+            }
+            Err(error) => {
+                eprintln!(
+                    "[wyyyy] fallback source={source} track={} error={error}",
+                    track.id
+                );
+                runtime
+                    .provider_failed(
+                        source,
+                        started.elapsed(),
+                        error,
+                        config.auto_bypass_unhealthy,
+                    )
+                    .await;
+            }
+        }
+    }
+
+    runtime.remember(track.id.clone(), CacheValue::Miss).await;
+    if config.mode == SourceMode::Fixed {
+        Err(format!("指定音源 {} 暂无可用播放地址", config.fixed_source))
+    } else {
+        Err("当前歌曲暂无可用回退音源".into())
+    }
+}
+
+pub async fn resolve_play_url(
+    client: &NeteaseClient,
+    runtime: &UnblockRuntime,
+    track: &Track,
+) -> Result<PlayUrl, String> {
+    let config = runtime.config().await;
+    match client.resolve_official_url(track).await {
+        Ok(url)
+            if config.enabled
+                && (track.privilege == TrackPrivilege::Trial
+                    || url.message.as_deref() == Some("试听")) =>
+        {
+            match fallback(runtime, track).await {
+                Ok(unblocked) => Ok(unblocked),
+                Err(_) => Ok(url),
+            }
+        }
+        Ok(url) => Ok(url),
+        Err(ApiError::NotPlayable) if config.enabled => fallback(runtime, track).await,
+        Err(ApiError::NotPlayable) => Err("当前歌曲暂无可用音源".into()),
+        Err(error) if config.enabled => fallback(runtime, track)
+            .await
+            .map_err(|fallback_error| format!("{error}；{fallback_error}")),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        default_sources, normalize_source_priority, FailureBehavior, SourceMode, UnblockConfig,
+    };
+
+    #[test]
+    fn default_provider_order_prefers_bodian_and_kugou() {
+        assert_eq!(default_sources(), vec!["bodian", "kugou", "custom"]);
+    }
+
+    #[test]
+    fn compatibility_sources_are_opt_in() {
+        let config = UnblockConfig::default();
+        assert_eq!(config.mode, SourceMode::Auto);
+        assert_eq!(config.fixed_source, "bodian");
+        assert!(!config.source_priority.iter().any(|source| source == "pyncmd"));
+        assert!(!config.source_priority.iter().any(|source| source == "kuwo"));
+    }
+
+    #[test]
+    fn unknown_sources_are_removed() {
+        assert_eq!(
+            normalize_source_priority(vec![
+                "official".into(),
+                "bodian".into(),
+                "unknown".into(),
+                "kugou".into(),
+            ]),
+            vec!["bodian", "kugou"]
+        );
+    }
+
+    #[test]
+    fn safety_features_default_on() {
+        let config = UnblockConfig::default();
+        assert!(config.high_confidence_only);
+        assert!(config.validate_audio);
+        assert!(config.auto_bypass_unhealthy);
+        assert_eq!(config.failure_behavior, FailureBehavior::Skip);
+    }
+}
