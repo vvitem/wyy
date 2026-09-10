@@ -29,6 +29,15 @@ const HEALTH_PROBE_INTERVAL: Duration = Duration::from_secs(15);
 const HEALTH_PROBE_GRACE: Duration = Duration::from_secs(45);
 const HEALTH_PROBE_UNAVAILABLE_RETRY: Duration = Duration::from_secs(30);
 const EWMA_ALPHA: f64 = 0.25;
+const CONFIDENCE_WEIGHT: f64 = 0.40;
+const HEALTH_WEIGHT: f64 = 0.25;
+const SPEED_WEIGHT: f64 = 0.15;
+const QUALITY_WEIGHT: f64 = 0.10;
+const HISTORY_WEIGHT: f64 = 0.10;
+const DEFAULT_CONFIDENCE_SCORE: f64 = 0.75;
+const DEFAULT_SPEED_SCORE: f64 = 0.50;
+const DEFAULT_QUALITY_SCORE: f64 = 0.70;
+const DEFAULT_HISTORY_SCORE: f64 = 0.50;
 const SUPPORTED_SOURCES: &[&str] = &[
     "bodian",
     "kugou",
@@ -133,6 +142,35 @@ struct PlaybackSourceEntry {
     expires_at: Instant,
 }
 
+fn quality_score(quality: &str) -> f64 {
+    let quality = quality.to_ascii_lowercase();
+    if quality.contains("flac") || quality.contains("lossless") || quality.contains("hires") {
+        1.0
+    } else if quality.contains("320") {
+        0.90
+    } else if quality.contains("256") {
+        0.84
+    } else if quality.contains("192") {
+        0.76
+    } else if quality.contains("128") {
+        0.62
+    } else if quality.contains("bilivideo") {
+        0.78
+    } else if quality.contains("ytdlp") {
+        0.72
+    } else {
+        DEFAULT_QUALITY_SCORE
+    }
+}
+
+fn update_ewma(slot: &mut Option<f64>, sample: f64) {
+    let sample = sample.clamp(0.0, 1.0);
+    *slot = Some(match *slot {
+        Some(previous) => previous * (1.0 - EWMA_ALPHA) + sample * EWMA_ALPHA,
+        None => sample,
+    });
+}
+
 #[derive(Debug, Default)]
 struct ProviderHealth {
     consecutive_failures: u32,
@@ -140,6 +178,8 @@ struct ProviderHealth {
     misses: u64,
     errors: u64,
     average_latency_ms: Option<f64>,
+    average_confidence: Option<f64>,
+    average_quality_score: Option<f64>,
     retry_at: Option<Instant>,
     last_error: Option<String>,
     probe_track: Option<Track>,
@@ -154,24 +194,64 @@ impl ProviderHealth {
         });
     }
 
+    fn record_success_signals(&mut self, confidence: Option<f64>, quality: &str) {
+        if let Some(confidence) = confidence.filter(|value| value.is_finite()) {
+            update_ewma(&mut self.average_confidence, confidence);
+        }
+        update_ewma(&mut self.average_quality_score, quality_score(quality));
+    }
+
     fn attempts(&self) -> u64 {
         self.successes
             .saturating_add(self.misses)
             .saturating_add(self.errors)
     }
 
-    fn auto_score(&self) -> f64 {
-        let attempts = self.attempts();
-        if attempts < 3 {
-            return 0.5;
+    fn current_health_score(&self) -> f64 {
+        if self.probing || self.retry_at.is_some() {
+            return 0.0;
         }
-        let success_rate = self.successes as f64 / attempts as f64;
+        let attempts = self.attempts();
+        if attempts == 0 {
+            return 1.0;
+        }
         let error_rate = self.errors as f64 / attempts as f64;
-        let latency_score = self
-            .average_latency_ms
+        let failure_pressure =
+            (self.consecutive_failures as f64 / PROVIDER_FAILURE_THRESHOLD as f64).clamp(0.0, 1.0);
+        ((1.0 - error_rate) * 0.75 + (1.0 - failure_pressure) * 0.25).clamp(0.0, 1.0)
+    }
+
+    fn speed_score(&self) -> f64 {
+        self.average_latency_ms
             .map(|latency| 1.0 - (latency / 4_000.0).clamp(0.0, 1.0))
-            .unwrap_or(0.5);
-        success_rate * 0.55 + latency_score * 0.25 + (1.0 - error_rate) * 0.20
+            .unwrap_or(DEFAULT_SPEED_SCORE)
+    }
+
+    fn historical_success_score(&self) -> f64 {
+        let attempts = self.attempts();
+        if attempts == 0 {
+            DEFAULT_HISTORY_SCORE
+        } else {
+            self.successes as f64 / attempts as f64
+        }
+    }
+
+    fn auto_score(&self) -> f64 {
+        let confidence = self
+            .average_confidence
+            .unwrap_or(DEFAULT_CONFIDENCE_SCORE);
+        let health = self.current_health_score();
+        let speed = self.speed_score();
+        let quality = self
+            .average_quality_score
+            .unwrap_or(DEFAULT_QUALITY_SCORE);
+        let history = self.historical_success_score();
+        (confidence * CONFIDENCE_WEIGHT
+            + health * HEALTH_WEIGHT
+            + speed * SPEED_WEIGHT
+            + quality * QUALITY_WEIGHT
+            + history * HISTORY_WEIGHT)
+            .clamp(0.0, 1.0)
     }
 }
 
@@ -195,6 +275,9 @@ pub struct ProviderHealthSnapshot {
     pub errors: u64,
     pub success_rate: f64,
     pub average_latency_ms: Option<u64>,
+    pub average_confidence: Option<f64>,
+    pub average_quality_score: Option<f64>,
+    pub auto_score: f64,
     pub consecutive_failures: u32,
     pub cooldown_remaining_ms: u64,
     pub last_error: Option<String>,
@@ -342,11 +425,11 @@ impl UnblockRuntime {
             let left_score = health
                 .get(left)
                 .map(ProviderHealth::auto_score)
-                .unwrap_or(0.5);
+                .unwrap_or_else(|| ProviderHealth::default().auto_score());
             let right_score = health
                 .get(right)
                 .map(ProviderHealth::auto_score)
-                .unwrap_or(0.5);
+                .unwrap_or_else(|| ProviderHealth::default().auto_score());
             right_score
                 .partial_cmp(&left_score)
                 .unwrap_or(Ordering::Equal)
@@ -406,7 +489,13 @@ impl UnblockRuntime {
         true
     }
 
-    async fn provider_succeeded(&self, source: &str, elapsed: Duration) {
+    async fn provider_succeeded(
+        &self,
+        source: &str,
+        elapsed: Duration,
+        confidence: Option<f64>,
+        quality: &str,
+    ) {
         let mut health = self.health.lock().await;
         let state = health.entry(source.to_string()).or_default();
         state.successes = state.successes.saturating_add(1);
@@ -416,6 +505,7 @@ impl UnblockRuntime {
         state.probe_track = None;
         state.probing = false;
         state.record_latency(elapsed.as_secs_f64() * 1000.0);
+        state.record_success_signals(confidence, quality);
     }
 
     async fn provider_missed(&self, source: &str, elapsed: Duration) {
@@ -480,7 +570,13 @@ impl UnblockRuntime {
         }
     }
 
-    async fn provider_probe_succeeded(&self, source: &str, elapsed: Duration) {
+    async fn provider_probe_succeeded(
+        &self,
+        source: &str,
+        elapsed: Duration,
+        confidence: Option<f64>,
+        quality: &str,
+    ) {
         let mut health = self.health.lock().await;
         let state = health.entry(source.to_string()).or_default();
         state.successes = state.successes.saturating_add(1);
@@ -490,6 +586,7 @@ impl UnblockRuntime {
         state.probe_track = None;
         state.probing = false;
         state.record_latency(elapsed.as_secs_f64() * 1000.0);
+        state.record_success_signals(confidence, quality);
     }
 
     async fn provider_probe_failed(&self, source: &str, elapsed: Duration, error: String) {
@@ -521,12 +618,13 @@ impl UnblockRuntime {
         let started = Instant::now();
         let result = match resolve_source(&self.http, &source, &track, &config).await {
             Ok(Some(resolved)) => {
+                let success_signals = (resolved.confidence, resolved.quality.clone());
                 if config.validate_audio && !resolved.prevalidated {
                     validate_audio_url(&self.http, &track, &resolved.url, resolved.duration_ms)
                         .await
-                        .map(|_| ())
+                        .map(|_| success_signals)
                 } else {
-                    Ok(())
+                    Ok(success_signals)
                 }
             }
             Ok(None) => Err("未找到可验证候选".to_string()),
@@ -534,13 +632,18 @@ impl UnblockRuntime {
         };
 
         match result {
-            Ok(()) => {
+            Ok((confidence, quality)) => {
                 eprintln!(
                     "[wyyyy] health probe recovered source={source} track={}",
                     track.id
                 );
-                self.provider_probe_succeeded(&source, started.elapsed())
-                    .await;
+                self.provider_probe_succeeded(
+                    &source,
+                    started.elapsed(),
+                    confidence,
+                    &quality,
+                )
+                .await;
             }
             Err(error) => {
                 eprintln!(
@@ -612,6 +715,11 @@ impl UnblockRuntime {
                     average_latency_ms: state
                         .and_then(|value| value.average_latency_ms)
                         .map(|value| value.max(0.0).round() as u64),
+                    average_confidence: state.and_then(|value| value.average_confidence),
+                    average_quality_score: state.and_then(|value| value.average_quality_score),
+                    auto_score: state
+                        .map(ProviderHealth::auto_score)
+                        .unwrap_or_else(|| ProviderHealth::default().auto_score()),
                     consecutive_failures: state
                         .map(|value| value.consecutive_failures)
                         .unwrap_or(0),
@@ -732,7 +840,14 @@ async fn fallback_inner(runtime: &UnblockRuntime, track: &Track) -> Result<PlayU
                     }
                 }
 
-                runtime.provider_succeeded(source, started.elapsed()).await;
+                runtime
+                    .provider_succeeded(
+                        source,
+                        started.elapsed(),
+                        resolved.confidence,
+                        &resolved.quality,
+                    )
+                    .await;
                 let validation_suffix = if prevalidated {
                     " · 已缓存验证"
                 } else if config.validate_audio {
@@ -838,8 +953,9 @@ pub async fn resolve_play_url(
 #[cfg(test)]
 mod tests {
     use super::{
-        default_sources, normalize_source_priority, source_lane, FailureBehavior, ProviderHealth,
-        SourceMode, UnblockConfig, UnblockRuntime, HEALTH_PROBE_GRACE,
+        default_sources, normalize_source_priority, quality_score, source_lane, FailureBehavior,
+        ProviderHealth, SourceMode, UnblockConfig, UnblockRuntime, CONFIDENCE_WEIGHT,
+        HEALTH_PROBE_GRACE, HEALTH_WEIGHT, HISTORY_WEIGHT, QUALITY_WEIGHT, SPEED_WEIGHT,
     };
     use crate::models::{Track, TrackPrivilege};
     use std::time::{Duration, Instant};
@@ -889,12 +1005,17 @@ mod tests {
     }
 
     #[test]
-    fn health_score_rewards_success_and_lower_latency() {
-        let fast = ProviderHealth {
+    fn health_score_uses_requested_five_factor_weights() {
+        let total = CONFIDENCE_WEIGHT + HEALTH_WEIGHT + SPEED_WEIGHT + QUALITY_WEIGHT + HISTORY_WEIGHT;
+        assert!((total - 1.0).abs() < f64::EPSILON);
+
+        let strong = ProviderHealth {
             successes: 8,
             misses: 1,
             errors: 1,
             average_latency_ms: Some(400.0),
+            average_confidence: Some(0.97),
+            average_quality_score: Some(0.90),
             ..ProviderHealth::default()
         };
         let weak = ProviderHealth {
@@ -902,10 +1023,65 @@ mod tests {
             misses: 4,
             errors: 3,
             average_latency_ms: Some(2_500.0),
+            average_confidence: Some(0.78),
+            average_quality_score: Some(0.62),
             ..ProviderHealth::default()
         };
-        assert!(fast.auto_score() > weak.auto_score());
+        assert!(strong.auto_score() > weak.auto_score());
         assert!(source_lane("kugou") < source_lane("bilivideo"));
+    }
+
+    #[test]
+    fn health_score_prioritizes_confidence_when_other_signals_match() {
+        let high_confidence = ProviderHealth {
+            successes: 5,
+            misses: 1,
+            average_latency_ms: Some(700.0),
+            average_confidence: Some(0.98),
+            average_quality_score: Some(0.80),
+            ..ProviderHealth::default()
+        };
+        let lower_confidence = ProviderHealth {
+            average_confidence: Some(0.80),
+            ..ProviderHealth {
+                successes: 5,
+                misses: 1,
+                average_latency_ms: Some(700.0),
+                average_quality_score: Some(0.80),
+                ..ProviderHealth::default()
+            }
+        };
+        assert!(high_confidence.auto_score() > lower_confidence.auto_score());
+    }
+
+    #[test]
+    fn open_circuit_zeroes_current_health_component() {
+        let healthy = ProviderHealth {
+            successes: 4,
+            average_confidence: Some(0.95),
+            average_quality_score: Some(0.90),
+            average_latency_ms: Some(500.0),
+            ..ProviderHealth::default()
+        };
+        let cooling = ProviderHealth {
+            retry_at: Some(Instant::now() + Duration::from_secs(60)),
+            ..ProviderHealth {
+                successes: 4,
+                average_confidence: Some(0.95),
+                average_quality_score: Some(0.90),
+                average_latency_ms: Some(500.0),
+                ..ProviderHealth::default()
+            }
+        };
+        assert_eq!(cooling.current_health_score(), 0.0);
+        assert!(healthy.auto_score() > cooling.auto_score());
+    }
+
+    #[test]
+    fn quality_labels_map_to_monotonic_scores() {
+        assert!(quality_score("qq-flac") > quality_score("bodian-320"));
+        assert!(quality_score("bodian-320") > quality_score("qq-128"));
+        assert!(quality_score("bilivideo-cache") > quality_score("ytdlp"));
     }
 
     #[test]
@@ -1026,7 +1202,7 @@ mod tests {
         );
 
         runtime
-            .provider_probe_succeeded("kugou", Duration::from_millis(120))
+            .provider_probe_succeeded("kugou", Duration::from_millis(120), Some(0.96), "kugou-320")
             .await;
         let health = runtime.health.lock().await;
         let state = health.get("kugou").expect("health");
@@ -1036,5 +1212,7 @@ mod tests {
         assert!(state.last_error.is_none());
         assert!(state.probe_track.is_none());
         assert!(!state.probing);
+        assert_eq!(state.average_confidence, Some(0.96));
+        assert_eq!(state.average_quality_score, Some(0.90));
     }
 }
