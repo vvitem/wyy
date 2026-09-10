@@ -219,7 +219,9 @@ async fn resolve_bodian(
         return Ok(None);
     };
 
-    let device_id = rand::thread_rng().gen_range(1_u64..100_000_000_000_u64).to_string();
+    let device_id = rand::thread_rng()
+        .gen_range(1_u64..100_000_000_000_u64)
+        .to_string();
     let ad_endpoint = "http://bd-api.kuwo.cn/api/service/advert/watch?uid=-1&token=&timestamp=1724306124436&sign=15a676d66285117ad714e8c8371691da";
     let _ = http
         .post(ad_endpoint)
@@ -238,9 +240,8 @@ async fn resolve_bodian(
         .send()
         .await;
 
-    let base = format!(
-        "http://bd-api.kuwo.cn/api/play/music/v2/audioUrl?&br=320kmp3&musicId={music_id}"
-    );
+    let base =
+        format!("http://bd-api.kuwo.cn/api/play/music/v2/audioUrl?&br=320kmp3&musicId={music_id}");
     let endpoint = bodian_signed_url(&base)?;
     let response = http
         .get(endpoint)
@@ -561,7 +562,11 @@ async fn resolve_custom(
         let Some(score) = score else {
             continue;
         };
-        let threshold = if config.high_confidence_only { 0.90 } else { 0.75 };
+        let threshold = if config.high_confidence_only {
+            0.90
+        } else {
+            0.75
+        };
         if score < threshold {
             continue;
         }
