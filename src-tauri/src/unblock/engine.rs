@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     cmp::Ordering,
     collections::HashMap,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 use tokio::{
@@ -18,9 +19,12 @@ use tokio::{
 const HIT_TTL: Duration = Duration::from_secs(30 * 60);
 const MISS_TTL: Duration = Duration::from_secs(2 * 60);
 const PROVIDER_COOLDOWN: Duration = Duration::from_secs(10 * 60);
+const PLAYBACK_FAILURE_COOLDOWN: Duration = Duration::from_secs(60);
 const PROVIDER_FAILURE_THRESHOLD: u32 = 3;
 const FALLBACK_TOTAL_BUDGET: Duration = Duration::from_secs(18);
 const YTDLP_AVAILABILITY_TTL: Duration = Duration::from_secs(30);
+const PLAYBACK_SOURCE_TTL: Duration = Duration::from_secs(60 * 60);
+const MAX_PLAYBACK_SOURCE_ENTRIES: usize = 256;
 const EWMA_ALPHA: f64 = 0.25;
 const SUPPORTED_SOURCES: &[&str] = &[
     "bodian",
@@ -120,6 +124,12 @@ struct CacheEntry {
     value: CacheValue,
 }
 
+struct PlaybackSourceEntry {
+    track_id: String,
+    source: String,
+    expires_at: Instant,
+}
+
 #[derive(Debug, Default)]
 struct ProviderHealth {
     consecutive_failures: u32,
@@ -189,6 +199,7 @@ pub struct UnblockRuntime {
     config: RwLock<UnblockConfig>,
     cache: Mutex<HashMap<String, CacheEntry>>,
     health: Mutex<HashMap<String, ProviderHealth>>,
+    playback_sources: Mutex<HashMap<String, PlaybackSourceEntry>>,
     ytdlp_availability: Mutex<Option<(Instant, bool)>>,
     pub(crate) http: reqwest::Client,
 }
@@ -205,6 +216,7 @@ impl Default for UnblockRuntime {
             config: RwLock::new(UnblockConfig::default()),
             cache: Mutex::new(HashMap::new()),
             health: Mutex::new(HashMap::new()),
+            playback_sources: Mutex::new(HashMap::new()),
             ytdlp_availability: Mutex::new(None),
             http,
         }
@@ -217,6 +229,7 @@ impl UnblockRuntime {
         config.fixed_source = normalize_fixed_source(&config.fixed_source);
         *self.config.write().await = config;
         self.cache.lock().await.clear();
+        self.playback_sources.lock().await.clear();
     }
 
     async fn config(&self) -> UnblockConfig {
@@ -246,6 +259,64 @@ impl UnblockRuntime {
                 value,
             },
         );
+    }
+
+    async fn remember_playback_source(&self, url: &str, track_id: &str, source: &str) {
+        let now = Instant::now();
+        let mut sources = self.playback_sources.lock().await;
+        sources.retain(|_, entry| entry.expires_at > now);
+        while sources.len() >= MAX_PLAYBACK_SOURCE_ENTRIES {
+            let Some(oldest_url) = sources
+                .iter()
+                .min_by_key(|(_, entry)| entry.expires_at)
+                .map(|(url, _)| url.clone())
+            else {
+                break;
+            };
+            sources.remove(&oldest_url);
+        }
+        sources.insert(
+            url.to_string(),
+            PlaybackSourceEntry {
+                track_id: track_id.to_string(),
+                source: source.to_string(),
+                expires_at: now + PLAYBACK_SOURCE_TTL,
+            },
+        );
+    }
+
+    pub async fn report_playback_failure(&self, url: &str, error: String) -> bool {
+        let attribution = {
+            let now = Instant::now();
+            let mut sources = self.playback_sources.lock().await;
+            sources.retain(|_, entry| entry.expires_at > now);
+            sources.remove(url)
+        };
+        let Some(attribution) = attribution else {
+            return false;
+        };
+
+        self.cache.lock().await.remove(&attribution.track_id);
+        if attribution.source == "bilivideo" {
+            invalidate_bilivideo_asset(url).await;
+        }
+
+        let auto_bypass_unhealthy = self.config.read().await.auto_bypass_unhealthy;
+        let mut health = self.health.lock().await;
+        let state = health.entry(attribution.source).or_default();
+        state.errors = state.errors.saturating_add(1);
+        state.consecutive_failures = state.consecutive_failures.saturating_add(1);
+        let error: String = error.chars().take(240).collect();
+        state.last_error = Some(format!("播放器反馈：{error}"));
+        if auto_bypass_unhealthy {
+            let cooldown = if state.consecutive_failures >= PROVIDER_FAILURE_THRESHOLD {
+                PROVIDER_COOLDOWN
+            } else {
+                PLAYBACK_FAILURE_COOLDOWN
+            };
+            state.retry_at = Some(Instant::now() + cooldown);
+        }
+        true
     }
 
     async fn ordered_sources(&self, configured: &[String]) -> Vec<String> {
@@ -408,6 +479,27 @@ impl UnblockRuntime {
     }
 }
 
+async fn invalidate_bilivideo_asset(url: &str) {
+    let Some((_, encoded_path)) = url.split_once("localhost/") else {
+        return;
+    };
+    let Ok(decoded_path) = urlencoding::decode(encoded_path) else {
+        return;
+    };
+    let path = PathBuf::from(decoded_path.as_ref());
+    let cache_dir = dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("wyyyy")
+        .join("media");
+    let valid_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("bilivideo-") && name.ends_with(".m4a"));
+    if path.parent() == Some(cache_dir.as_path()) && valid_name {
+        let _ = tokio::fs::remove_file(path).await;
+    }
+}
+
 fn normalize_fixed_source(source: &str) -> String {
     let source = source.trim().to_ascii_lowercase();
     if SUPPORTED_SOURCES.contains(&source.as_str()) {
@@ -522,6 +614,9 @@ async fn fallback_inner(runtime: &UnblockRuntime, track: &Track) -> Result<PlayU
                     via: PlayVia::Unblock,
                     message: Some(message),
                 };
+                runtime
+                    .remember_playback_source(&url.url, &track.id, source)
+                    .await;
                 if !prevalidated {
                     runtime
                         .remember(track.id.clone(), CacheValue::Hit(url.clone()))
@@ -598,7 +693,7 @@ pub async fn resolve_play_url(
 mod tests {
     use super::{
         default_sources, normalize_source_priority, source_lane, FailureBehavior, ProviderHealth,
-        SourceMode, UnblockConfig,
+        SourceMode, UnblockConfig, UnblockRuntime,
     };
 
     #[test]
@@ -659,5 +754,31 @@ mod tests {
         assert!(config.validate_audio);
         assert!(config.auto_bypass_unhealthy);
         assert_eq!(config.failure_behavior, FailureBehavior::Skip);
+    }
+
+    #[tokio::test]
+    async fn playback_failure_is_attributed_once_and_temporarily_bypassed() {
+        let runtime = UnblockRuntime::default();
+        runtime
+            .remember_playback_source("https://audio.example/test.mp3", "1", "kugou")
+            .await;
+        assert!(runtime
+            .report_playback_failure(
+                "https://audio.example/test.mp3",
+                "MEDIA_ERR_NETWORK".into()
+            )
+            .await);
+        assert!(!runtime
+            .report_playback_failure(
+                "https://audio.example/test.mp3",
+                "MEDIA_ERR_NETWORK".into()
+            )
+            .await);
+
+        let health = runtime.health.lock().await;
+        let state = health.get("kugou").expect("kugou health");
+        assert_eq!(state.errors, 1);
+        assert_eq!(state.consecutive_failures, 1);
+        assert!(state.retry_at.is_some());
     }
 }
