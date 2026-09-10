@@ -9,6 +9,7 @@ mod credentials;
 mod direct;
 mod engine;
 mod matcher;
+mod media_duration;
 mod providers;
 mod qq;
 mod validator;
