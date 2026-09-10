@@ -46,11 +46,17 @@ pub fn run() {
         client: NeteaseClient::new(cookie_path),
         unblock: unblock::UnblockRuntime::default(),
     });
+    let health_probe_state = Arc::clone(&state);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
-        .setup(|app| {
+        .setup(move |app| {
+            let probe_state = Arc::clone(&health_probe_state);
+            let _health_probe = tauri::async_runtime::spawn(async move {
+                probe_state.unblock.health_probe_loop().await;
+            });
+
             #[cfg(desktop)]
             {
                 app.handle()
