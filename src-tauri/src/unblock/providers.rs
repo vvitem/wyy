@@ -1,5 +1,5 @@
 use super::engine::UnblockConfig;
-use super::{bilivideo, direct, qq, ytdlp};
+use super::{bilivideo, direct, media_duration, qq, ytdlp};
 use crate::models::Track;
 use std::{future::Future, time::Duration};
 use tokio::time::timeout;
@@ -26,6 +26,42 @@ where
     match timeout(budget, future).await {
         Ok(result) => result,
         Err(_) => Err(format!("{source} 解析超时（{} 秒）", budget.as_secs())),
+    }
+}
+
+async fn resolve_bilivideo(
+    http: &reqwest::Client,
+    track: &Track,
+    validate_audio: bool,
+) -> Result<Option<ResolvedSource>, String> {
+    let Some(mut resolved) = bilivideo::resolve(http, track).await? else {
+        return Ok(None);
+    };
+    if !validate_audio {
+        return Ok(Some(resolved));
+    }
+
+    let stale_cache_hit = resolved.source == "Bilibili Video · 缓存";
+    match media_duration::validate_bilivideo_asset_duration(&resolved.url, track.duration_ms).await {
+        Ok(actual_duration_ms) => {
+            resolved.duration_ms = Some(actual_duration_ms);
+            Ok(Some(resolved))
+        }
+        Err(first_error) if stale_cache_hit => {
+            // The validator deletes an invalid cached file. Retry once so an old
+            // corrupt cache does not force the user to wait for a provider cooldown.
+            let Some(mut refreshed) = bilivideo::resolve(http, track).await? else {
+                return Err(first_error);
+            };
+            let actual_duration_ms = media_duration::validate_bilivideo_asset_duration(
+                &refreshed.url,
+                track.duration_ms,
+            )
+            .await?;
+            refreshed.duration_ms = Some(actual_duration_ms);
+            Ok(Some(refreshed))
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -64,8 +100,8 @@ pub(crate) async fn resolve_source(
         "bilivideo" => {
             with_budget(
                 "BiliVideo",
-                Duration::from_secs(12),
-                bilivideo::resolve(http, track),
+                Duration::from_secs(14),
+                resolve_bilivideo(http, track, config.validate_audio),
             )
             .await
         }
