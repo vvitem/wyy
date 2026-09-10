@@ -7,15 +7,33 @@ const KEYRING_SERVICE: &str = "com.item.wyyyy";
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 const KEYRING_ACCOUNT: &str = "qq-music-session";
 
-static QQ_COOKIE: OnceLock<RwLock<Option<String>>> = OnceLock::new();
+#[derive(Debug, Default)]
+struct QqCookieState {
+    cookie: Option<String>,
+    persisted: bool,
+}
+
+static QQ_COOKIE: OnceLock<RwLock<QqCookieState>> = OnceLock::new();
+
+fn cookie_field<'a>(cookie: &'a str, name: &str) -> Option<&'a str> {
+    cookie.split(';').find_map(|part| {
+        let (key, value) = part.trim().split_once('=')?;
+        if key.trim().eq_ignore_ascii_case(name) && !value.trim().is_empty() {
+            Some(value.trim())
+        } else {
+            None
+        }
+    })
+}
 
 fn normalized_cookie(raw: &str) -> Option<String> {
     let value = raw.trim();
-    if value.is_empty() || !value.contains('=') {
-        None
-    } else {
-        Some(value.to_string())
+    if value.is_empty() {
+        return None;
     }
+    cookie_field(value, "uin")?;
+    cookie_field(value, "qqmusic_key").or_else(|| cookie_field(value, "qm_keyst"))?;
+    Some(value.to_string())
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -32,19 +50,34 @@ fn load_persisted_cookie() -> Option<String> {
     None
 }
 
-fn initial_cookie() -> Option<String> {
-    std::env::var(QQ_ENV)
+fn initial_state() -> QqCookieState {
+    if let Some(cookie) = std::env::var(QQ_ENV)
         .ok()
         .and_then(|value| normalized_cookie(&value))
-        .or_else(load_persisted_cookie)
+    {
+        return QqCookieState {
+            cookie: Some(cookie),
+            persisted: false,
+        };
+    }
+    if let Some(cookie) = load_persisted_cookie() {
+        return QqCookieState {
+            cookie: Some(cookie),
+            persisted: true,
+        };
+    }
+    QqCookieState::default()
 }
 
-fn cookie_slot() -> &'static RwLock<Option<String>> {
-    QQ_COOKIE.get_or_init(|| RwLock::new(initial_cookie()))
+fn cookie_slot() -> &'static RwLock<QqCookieState> {
+    QQ_COOKIE.get_or_init(|| RwLock::new(initial_state()))
 }
 
 pub(crate) fn qq_cookie() -> Option<String> {
-    cookie_slot().read().ok().and_then(|value| value.clone())
+    cookie_slot()
+        .read()
+        .ok()
+        .and_then(|state| state.cookie.clone())
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -86,38 +119,41 @@ pub struct QqCredentialStatus {
 }
 
 fn account_hint(cookie: &str) -> Option<String> {
-    cookie.split(';').find_map(|part| {
-        let (key, value) = part.trim().split_once('=')?;
-        if key.trim().eq_ignore_ascii_case("uin") && !value.trim().is_empty() {
-            let raw = value.trim().trim_start_matches('o');
-            if raw.is_empty() {
-                None
-            } else if raw.len() <= 4 {
-                Some(raw.to_string())
-            } else {
-                Some(format!("***{}", &raw[raw.len() - 4..]))
-            }
-        } else {
-            None
-        }
-    })
+    let value = cookie_field(cookie, "uin")?;
+    let raw = value.trim_start_matches('o');
+    if raw.is_empty() {
+        None
+    } else if raw.len() <= 4 {
+        Some(raw.to_string())
+    } else {
+        Some(format!("***{}", &raw[raw.len() - 4..]))
+    }
 }
 
 pub fn qq_credential_status() -> QqCredentialStatus {
-    let cookie = qq_cookie();
+    let Ok(state) = cookie_slot().read() else {
+        return QqCredentialStatus {
+            configured: false,
+            persisted: false,
+            account_hint: None,
+        };
+    };
     QqCredentialStatus {
-        configured: cookie.is_some(),
-        persisted: cfg!(any(target_os = "macos", target_os = "windows")),
-        account_hint: cookie.as_deref().and_then(account_hint),
+        configured: state.cookie.is_some(),
+        persisted: state.persisted,
+        account_hint: state.cookie.as_deref().and_then(account_hint),
     }
 }
 
 pub fn set_qq_cookie(raw: &str) -> Result<QqCredentialStatus, String> {
-    let cookie = normalized_cookie(raw).ok_or_else(|| "QQ Cookie 格式无效".to_string())?;
+    let cookie = normalized_cookie(raw)
+        .ok_or_else(|| "QQ Cookie 缺少 uin 或 qqmusic_key/qm_keyst 登录字段".to_string())?;
     let persisted = persist_cookie(&cookie)?;
-    *cookie_slot()
+    let mut state = cookie_slot()
         .write()
-        .map_err(|_| "QQ Cookie 状态锁异常".to_string())? = Some(cookie.clone());
+        .map_err(|_| "QQ Cookie 状态锁异常".to_string())?;
+    state.cookie = Some(cookie.clone());
+    state.persisted = persisted;
     Ok(QqCredentialStatus {
         configured: true,
         persisted,
@@ -129,7 +165,7 @@ pub fn clear_qq_cookie() -> Result<QqCredentialStatus, String> {
     delete_persisted_cookie()?;
     *cookie_slot()
         .write()
-        .map_err(|_| "QQ Cookie 状态锁异常".to_string())? = None;
+        .map_err(|_| "QQ Cookie 状态锁异常".to_string())? = QqCookieState::default();
     Ok(qq_credential_status())
 }
 
@@ -138,9 +174,17 @@ mod tests {
     use super::{account_hint, normalized_cookie};
 
     #[test]
-    fn rejects_empty_or_non_cookie_values() {
+    fn rejects_incomplete_cookie_values() {
         assert!(normalized_cookie("").is_none());
         assert!(normalized_cookie("not-a-cookie").is_none());
+        assert!(normalized_cookie("foo=bar").is_none());
+        assert!(normalized_cookie("uin=o12345678").is_none());
+    }
+
+    #[test]
+    fn accepts_qq_login_cookie_keys() {
+        assert!(normalized_cookie("uin=o12345678; qqmusic_key=secret").is_some());
+        assert!(normalized_cookie("uin=12345678; qm_keyst=secret").is_some());
     }
 
     #[test]
