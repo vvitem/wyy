@@ -1,5 +1,5 @@
 use crate::models::{PlayUrl, PlayerSnapshot, Track};
-use crate::unblock::{self, ProviderHealthSnapshot, UnblockConfig};
+use crate::unblock::{self, ProviderHealthSnapshot, QqCredentialStatus, UnblockConfig};
 use crate::AppState;
 use std::sync::Arc;
 use tauri::State;
@@ -27,6 +27,21 @@ pub async fn get_unblock_health(
     state: State<'_, Arc<AppState>>,
 ) -> Result<Vec<ProviderHealthSnapshot>, String> {
     Ok(state.unblock.health_snapshot().await)
+}
+
+#[tauri::command]
+pub async fn get_qq_credential_status() -> Result<QqCredentialStatus, String> {
+    Ok(unblock::qq_credential_status())
+}
+
+#[tauri::command]
+pub async fn set_qq_music_cookie(cookie: String) -> Result<QqCredentialStatus, String> {
+    unblock::set_qq_cookie(&cookie)
+}
+
+#[tauri::command]
+pub async fn clear_qq_music_cookie() -> Result<QqCredentialStatus, String> {
+    unblock::clear_qq_cookie()
 }
 
 #[tauri::command]
