@@ -321,7 +321,11 @@ pub(crate) async fn kugou(
         let duration_ms = int_value(item.get("duration"))
             .filter(|value| *value > 0)
             .map(|value| value as u64 * 1000);
-        let artists = if artist.is_empty() { Vec::new() } else { vec![artist] };
+        let artists = if artist.is_empty() {
+            Vec::new()
+        } else {
+            vec![artist]
+        };
         let Some(score) = accepted_candidate(
             track,
             &name,
@@ -515,7 +519,11 @@ pub(crate) async fn custom(
         .await
         .map_err(|error| format!("自定义 resolver 响应无法解析：{error}"))?;
 
-    let threshold = if config.high_confidence_only { 0.90 } else { 0.75 };
+    let threshold = if config.high_confidence_only {
+        0.90
+    } else {
+        0.75
+    };
     let mut best: Option<(ResolverCandidate, f64)> = None;
     for candidate in response.candidates() {
         let score = candidate
