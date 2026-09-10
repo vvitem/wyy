@@ -18,6 +18,7 @@ import {
   PLAYBACK_SEEK_EVENT,
   openMiniPlayer as openMiniPlayerWindow,
   pushMiniPlayerState,
+  syncMiniPlayerWindowSettings,
   type MiniPlayerState,
 } from "./miniPlayer";
 
@@ -243,7 +244,7 @@ export function useDesktopIntegration({
   }, [openMiniPlayer]);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || !settingsReady) return;
     let disposed = false;
     let cleanup: (() => Promise<void>) | undefined;
 
@@ -272,6 +273,7 @@ export function useDesktopIntegration({
     settings.shortcuts.mute,
     settings.shortcuts.volumeUp,
     settings.shortcuts.volumeDown,
+    settingsReady,
   ]);
 
   useEffect(() => installMediaSessionHandlers(callbacksRef, playbackRef), []);
@@ -321,7 +323,18 @@ export function useDesktopIntegration({
   }, [currentTrack, playing, positionMs, durationMs, volume, muted]);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || !settingsReady) return;
+    void syncMiniPlayerWindowSettings(settings.miniPlayer).catch((error) => {
+      console.warn("[mini-player] failed to sync window settings", error);
+    });
+  }, [
+    settings.miniPlayer.alwaysOnTop,
+    settings.miniPlayer.skipTaskbar,
+    settingsReady,
+  ]);
+
+  useEffect(() => {
+    if (!isTauri() || !settingsReady) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     const window = getCurrentWindow();
@@ -345,7 +358,11 @@ export function useDesktopIntegration({
       disposed = true;
       unlisten?.();
     };
-  }, [settings.general.closeBehavior, settings.general.trayEnabled]);
+  }, [
+    settings.general.closeBehavior,
+    settings.general.trayEnabled,
+    settingsReady,
+  ]);
 
   const startupAppliedRef = useRef(false);
   useEffect(() => {
@@ -361,13 +378,13 @@ export function useDesktopIntegration({
   ]);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || !settingsReady) return;
     void TrayIcon.getById("wyyyy-tray")
       .then((tray) => tray?.setVisible(settings.general.trayEnabled))
       .catch((error) =>
         console.warn("[desktop] failed to update tray visibility", error),
       );
-  }, [settings.general.trayEnabled]);
+  }, [settings.general.trayEnabled, settingsReady]);
 
   return { openMiniPlayer };
 }
