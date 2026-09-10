@@ -198,6 +198,7 @@ pub(crate) async fn resolve(
         quality: quality.into(),
         confidence: Some(confidence),
         duration_ms,
+        prevalidated: false,
     }))
 }
 
