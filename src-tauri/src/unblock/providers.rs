@@ -23,10 +23,7 @@ where
 {
     match timeout(budget, future).await {
         Ok(result) => result,
-        Err(_) => Err(format!(
-            "{source} 解析超时（{} 秒）",
-            budget.as_secs()
-        )),
+        Err(_) => Err(format!("{source} 解析超时（{} 秒）", budget.as_secs())),
     }
 }
 
@@ -61,14 +58,7 @@ pub(crate) async fn resolve_source(
             )
             .await
         }
-        "ytdlp" => {
-            with_budget(
-                "yt-dlp",
-                Duration::from_secs(12),
-                ytdlp::resolve(track),
-            )
-            .await
-        }
+        "ytdlp" => with_budget("yt-dlp", Duration::from_secs(12), ytdlp::resolve(track)).await,
         "bilivideo" => {
             with_budget(
                 "BiliVideo",
