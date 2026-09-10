@@ -380,7 +380,11 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
                 }
 
                 runtime.provider_succeeded(source, started.elapsed()).await;
-                let validation_suffix = if config.validate_audio { " · 已预验证" } else { "" };
+                let validation_suffix = if config.validate_audio {
+                    " · 已预验证"
+                } else {
+                    ""
+                };
                 let message = resolved
                     .confidence
                     .map(|score| {
@@ -391,7 +395,9 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
                             validation_suffix
                         )
                     })
-                    .unwrap_or_else(|| format!("已解锁 · {}{}", resolved.source, validation_suffix));
+                    .unwrap_or_else(|| {
+                        format!("已解锁 · {}{}", resolved.source, validation_suffix)
+                    });
                 let url = PlayUrl {
                     url: resolved.url,
                     quality: resolved.quality,
@@ -474,7 +480,10 @@ mod tests {
         let config = UnblockConfig::default();
         assert_eq!(config.mode, SourceMode::Auto);
         assert_eq!(config.fixed_source, "bodian");
-        assert!(!config.source_priority.iter().any(|source| source == "pyncmd"));
+        assert!(!config
+            .source_priority
+            .iter()
+            .any(|source| source == "pyncmd"));
         assert!(!config.source_priority.iter().any(|source| source == "kuwo"));
     }
 
