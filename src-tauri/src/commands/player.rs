@@ -30,6 +30,15 @@ pub async fn get_unblock_health(
 }
 
 #[tauri::command]
+pub async fn report_unblock_playback_failure(
+    state: State<'_, Arc<AppState>>,
+    url: String,
+    error: String,
+) -> Result<bool, String> {
+    Ok(state.unblock.report_playback_failure(&url, error).await)
+}
+
+#[tauri::command]
 pub async fn get_qq_credential_status() -> Result<QqCredentialStatus, String> {
     Ok(unblock::qq_credential_status())
 }
