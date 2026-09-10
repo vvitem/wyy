@@ -450,10 +450,7 @@ impl UnblockRuntime {
     }
 
     async fn claim_due_probe(&self, config: &UnblockConfig) -> Option<(String, Track)> {
-        if !config.enabled
-            || !config.auto_bypass_unhealthy
-            || config.mode != SourceMode::Auto
-        {
+        if !config.enabled || !config.auto_bypass_unhealthy || config.mode != SourceMode::Auto {
             return None;
         }
 
@@ -525,14 +522,9 @@ impl UnblockRuntime {
         let result = match resolve_source(&self.http, &source, &track, &config).await {
             Ok(Some(resolved)) => {
                 if config.validate_audio && !resolved.prevalidated {
-                    validate_audio_url(
-                        &self.http,
-                        &track,
-                        &resolved.url,
-                        resolved.duration_ms,
-                    )
-                    .await
-                    .map(|_| ())
+                    validate_audio_url(&self.http, &track, &resolved.url, resolved.duration_ms)
+                        .await
+                        .map(|_| ())
                 } else {
                     Ok(())
                 }
@@ -846,8 +838,8 @@ pub async fn resolve_play_url(
 #[cfg(test)]
 mod tests {
     use super::{
-        default_sources, normalize_source_priority, source_lane, FailureBehavior,
-        ProviderHealth, SourceMode, UnblockConfig, UnblockRuntime, HEALTH_PROBE_GRACE,
+        default_sources, normalize_source_priority, source_lane, FailureBehavior, ProviderHealth,
+        SourceMode, UnblockConfig, UnblockRuntime, HEALTH_PROBE_GRACE,
     };
     use crate::models::{Track, TrackPrivilege};
     use std::time::{Duration, Instant};
@@ -954,7 +946,10 @@ mod tests {
         assert_eq!(state.errors, 1);
         assert_eq!(state.consecutive_failures, 1);
         assert!(state.retry_at.is_some());
-        assert_eq!(state.probe_track.as_ref().map(|track| track.id.as_str()), Some("1"));
+        assert_eq!(
+            state.probe_track.as_ref().map(|track| track.id.as_str()),
+            Some("1")
+        );
     }
 
     #[tokio::test]
@@ -976,13 +971,15 @@ mod tests {
             .expect("due probe");
         assert_eq!(source, "kugou");
         assert_eq!(probe_track.id, "1");
-        assert!(runtime
-            .health
-            .lock()
-            .await
-            .get("kugou")
-            .expect("health")
-            .probing);
+        assert!(
+            runtime
+                .health
+                .lock()
+                .await
+                .get("kugou")
+                .expect("health")
+                .probing
+        );
     }
 
     #[tokio::test]
