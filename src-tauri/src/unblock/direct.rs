@@ -243,6 +243,7 @@ pub(crate) async fn bodian(
         quality: "bodian-320".into(),
         confidence: Some(score),
         duration_ms,
+        prevalidated: false,
     }))
 }
 
@@ -279,6 +280,7 @@ pub(crate) async fn pyncmd(
         quality: format!("pyncmd-{bitrate}"),
         confidence: Some(1.0),
         duration_ms: None,
+        prevalidated: false,
     }))
 }
 
@@ -388,6 +390,7 @@ pub(crate) async fn kugou(
         quality: "kugou".into(),
         confidence: Some(score),
         duration_ms,
+        prevalidated: false,
     }))
 }
 
@@ -436,6 +439,7 @@ pub(crate) async fn kuwo(
         quality: "kuwo".into(),
         confidence: Some(score),
         duration_ms,
+        prevalidated: false,
     }))
 }
 
@@ -565,5 +569,6 @@ pub(crate) async fn custom(
         quality: candidate.quality.unwrap_or_else(|| "custom".into()),
         confidence: Some(score),
         duration_ms: candidate.duration_ms,
+        prevalidated: false,
     }))
 }
