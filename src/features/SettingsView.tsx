@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import type { AppSettings } from "../lib/settings";
 import {
+  bindQqMusicCookie,
+  clearQqMusicCookie,
+  getQqCredentialStatus,
+  type QqCredentialStatus,
+} from "../lib/unblockCredentials";
+import {
   getUnblockHealth,
   providerHealthDetail,
   providerHealthLabel,
@@ -12,6 +18,9 @@ import "./SettingsView.css";
 const UNBLOCK_SOURCES = [
   { id: "bodian", label: "波点 / Bodian", note: "快速主力 · 高置信度匹配" },
   { id: "kugou", label: "酷狗", note: "快速主力 · 无需登录" },
+  { id: "qq", label: "QQ 音乐", note: "登录增强 · 绑定后自动参与" },
+  { id: "ytdlp", label: "yt-dlp / YouTube", note: "慢速兜底 · 需本机安装，默认关闭" },
+  { id: "bilivideo", label: "Bilibili Video", note: "慢速兜底 · 严格过滤翻唱/现场/Remix" },
   { id: "custom", label: "自定义", note: "备用 · 你配置的 Resolver" },
   { id: "pyncmd", label: "pyncmd", note: "兼容 · 第三方聚合，默认关闭" },
   { id: "kuwo", label: "酷我", note: "兼容 · 上游不稳定，默认关闭" },
@@ -102,6 +111,12 @@ function updateStatus(state?: AppUpdaterState) {
   }
 }
 
+const EMPTY_QQ_STATUS: QqCredentialStatus = {
+  configured: false,
+  persisted: false,
+  accountHint: null,
+};
+
 export function SettingsView({
   settings,
   onChange,
@@ -113,6 +128,22 @@ export function SettingsView({
   onInstallUpdate,
 }: Props) {
   const [providerHealth, setProviderHealth] = useState<ProviderHealthSnapshot[]>([]);
+  const [qqStatus, setQqStatus] = useState<QqCredentialStatus>(EMPTY_QQ_STATUS);
+  const [qqCookie, setQqCookie] = useState("");
+  const [qqBusy, setQqBusy] = useState(false);
+  const [qqError, setQqError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    void getQqCredentialStatus()
+      .then((status) => {
+        if (!disposed) setQqStatus(status);
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!settings.unblock.enabled) {
@@ -134,7 +165,7 @@ export function SettingsView({
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [settings.unblock.enabled]);
+  }, [settings.unblock.enabled, qqStatus.configured]);
 
   const healthBySource = new Map(
     providerHealth.map((health) => [health.source, health] as const),
@@ -179,6 +210,34 @@ export function SettingsView({
     else if (selected.size > 1) selected.delete(source);
     const order = UNBLOCK_SOURCES.map((item) => item.id);
     updateUnblock({ sourcePriority: order.filter((item) => selected.has(item)) });
+  };
+
+  const handleBindQq = async () => {
+    if (!qqCookie.trim() || qqBusy) return;
+    setQqBusy(true);
+    setQqError(null);
+    try {
+      const status = await bindQqMusicCookie(qqCookie);
+      setQqStatus(status);
+      setQqCookie("");
+    } catch (error) {
+      setQqError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setQqBusy(false);
+    }
+  };
+
+  const handleClearQq = async () => {
+    if (qqBusy) return;
+    setQqBusy(true);
+    setQqError(null);
+    try {
+      setQqStatus(await clearQqMusicCookie());
+    } catch (error) {
+      setQqError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setQqBusy(false);
+    }
   };
 
   const progress = updaterState?.contentLength
@@ -500,14 +559,14 @@ export function SettingsView({
           <div className="settings-card__head">
             <div>
               <h2>灰歌处理</h2>
-              <p>官方音源优先；自动链路会跳过熔断源，并在播放前预验证候选音频。</p>
+              <p>官方音源优先；快速源失败后进入备用源，并在播放前预验证候选音频。</p>
             </div>
             <span className="settings-badge is-ready">v2</span>
           </div>
           <div className="settings-row">
             <div>
               <strong>启用灰歌回退</strong>
-              <p>默认快速链路为波点、酷狗和自定义 Resolver；pyncmd / 酷我仅兼容保留。</p>
+              <p>默认链路：波点 → 酷狗 → QQ（已绑定时）→ BiliVideo → Custom。</p>
             </div>
             <Toggle
               label="启用灰歌回退"
@@ -518,7 +577,7 @@ export function SettingsView({
           <div className="settings-row">
             <div>
               <strong>音源策略</strong>
-              <p>自动模式会依次尝试已启用的源；指定模式只使用你选中的一个源。</p>
+              <p>智能自动会绕过熔断源；指定模式只使用你选中的一个源。</p>
             </div>
             <select
               className="settings-select"
@@ -538,7 +597,7 @@ export function SettingsView({
           {settings.unblock.mode === "auto" ? (
             <div className="settings-source-block">
               <div className="settings-source-block__head">
-                <strong>自动切换源</strong>
+                <strong>音源池</strong>
                 <span>{settings.unblock.sourcePriority.join(" → ")}</span>
               </div>
               <div className="settings-source-grid">
@@ -572,14 +631,14 @@ export function SettingsView({
                 })}
               </div>
               <p className="settings-source-warning">
-                pyncmd 属于第三方聚合兼容源；酷我仍可能返回 APP 提示音。二者默认均不加入自动链路，需要时可手动启用。
+                yt-dlp 只有在本机已安装后才建议开启；pyncmd 属于第三方聚合兼容源；酷我仍可能返回 APP 提示音，二者默认关闭。
               </p>
             </div>
           ) : (
             <div className="settings-row">
               <div>
                 <strong>指定音源</strong>
-                <p>该源失败后不会偷偷切换其他源，按下方“回退失败时”策略处理。</p>
+                <p>该源失败后不会切换其他源，按下方“回退失败时”策略处理。</p>
               </div>
               <select
                 className="settings-select"
@@ -600,6 +659,52 @@ export function SettingsView({
               </select>
             </div>
           )}
+
+          <div className="settings-fields">
+            <label>
+              <span>QQ 音乐登录增强</span>
+              {qqStatus.configured ? (
+                <div className="settings-status">
+                  <span>
+                    已绑定{qqStatus.accountHint ? ` · ${qqStatus.accountHint}` : ""}
+                    {qqStatus.persisted ? " · 系统凭据安全存储" : " · 当前会话"}
+                  </span>
+                  <button
+                    type="button"
+                    className="settings-action settings-action--secondary"
+                    disabled={qqBusy}
+                    onClick={() => void handleClearQq()}
+                  >
+                    解绑
+                  </button>
+                </div>
+              ) : (
+                <div className="settings-actions settings-actions--multi">
+                  <input
+                    className="settings-input settings-input--wide"
+                    type="password"
+                    value={qqCookie}
+                    placeholder="粘贴 QQ 音乐 Cookie（至少包含 uin / qqmusic_key 等登录字段）"
+                    onChange={(event) => setQqCookie(event.target.value)}
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <button
+                    type="button"
+                    className="settings-action"
+                    disabled={qqBusy || !qqCookie.trim()}
+                    onClick={() => void handleBindQq()}
+                  >
+                    {qqBusy ? "绑定中…" : "绑定 QQ 音乐"}
+                  </button>
+                </div>
+              )}
+              <small>
+                Cookie 不写入普通 AppSettings；Windows/macOS 使用系统凭据库，其他平台仅保留当前进程或可通过 WYYYY_QQ_COOKIE 提供。
+              </small>
+              {qqError ? <small>{qqError}</small> : null}
+            </label>
+          </div>
 
           <div className="settings-row">
             <div>
