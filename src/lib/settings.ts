@@ -6,6 +6,13 @@ export type GrayFailureBehavior = "skip" | "stop";
 export type UnblockMode = "auto" | "fixed";
 export type UnblockSource = "pyncmd" | "kugou" | "kuwo" | "custom";
 
+const BUILD_UPDATE_ENDPOINT = (
+  import.meta.env.VITE_WYYYY_UPDATE_ENDPOINT ?? ""
+).trim();
+const BUILD_UPDATE_PUBKEY = (
+  import.meta.env.VITE_WYYYY_UPDATE_PUBKEY ?? ""
+).trim();
+
 export type AppSettings = {
   version: 4;
   general: {
@@ -72,8 +79,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoCheck: true,
     autoDownload: false,
     channel: "stable",
-    endpoint: "",
-    pubkey: "",
+    endpoint: BUILD_UPDATE_ENDPOINT,
+    pubkey: BUILD_UPDATE_PUBKEY,
   },
   unblock: {
     enabled: true,
@@ -102,6 +109,11 @@ function bool(value: unknown, fallback: boolean) {
 
 function text(value: unknown, fallback: string) {
   return typeof value === "string" ? value.trim() : fallback;
+}
+
+function nonEmptyText(value: unknown, fallback: string) {
+  const normalized = typeof value === "string" ? value.trim() : "";
+  return normalized || fallback;
 }
 
 function isUnblockSource(value: unknown): value is UnblockSource {
@@ -221,8 +233,8 @@ export function migrateAppSettings(value: unknown): AppSettings {
         DEFAULT_SETTINGS.updates.autoDownload,
       ),
       channel,
-      endpoint: text(updates.endpoint, DEFAULT_SETTINGS.updates.endpoint),
-      pubkey: text(updates.pubkey, DEFAULT_SETTINGS.updates.pubkey),
+      endpoint: nonEmptyText(updates.endpoint, DEFAULT_SETTINGS.updates.endpoint),
+      pubkey: nonEmptyText(updates.pubkey, DEFAULT_SETTINGS.updates.pubkey),
     },
     unblock: {
       enabled: bool(unblock.enabled, DEFAULT_SETTINGS.unblock.enabled),
