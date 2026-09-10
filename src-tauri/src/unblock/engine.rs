@@ -464,7 +464,8 @@ async fn fallback_inner(runtime: &UnblockRuntime, track: &Track) -> Result<PlayU
         let started = Instant::now();
         match resolve_source(&runtime.http, source, track, &config).await {
             Ok(Some(resolved)) => {
-                if config.validate_audio {
+                let prevalidated = resolved.prevalidated;
+                if config.validate_audio && !prevalidated {
                     match validate_audio_url(
                         &runtime.http,
                         track,
@@ -495,7 +496,9 @@ async fn fallback_inner(runtime: &UnblockRuntime, track: &Track) -> Result<PlayU
                 }
 
                 runtime.provider_succeeded(source, started.elapsed()).await;
-                let validation_suffix = if config.validate_audio {
+                let validation_suffix = if prevalidated {
+                    " · 已缓存验证"
+                } else if config.validate_audio {
                     " · 已预验证"
                 } else {
                     ""
@@ -519,9 +522,11 @@ async fn fallback_inner(runtime: &UnblockRuntime, track: &Track) -> Result<PlayU
                     via: PlayVia::Unblock,
                     message: Some(message),
                 };
-                runtime
-                    .remember(track.id.clone(), CacheValue::Hit(url.clone()))
-                    .await;
+                if !prevalidated {
+                    runtime
+                        .remember(track.id.clone(), CacheValue::Hit(url.clone()))
+                        .await;
+                }
                 return Ok(url);
             }
             Ok(None) => {
