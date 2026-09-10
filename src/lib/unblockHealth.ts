@@ -25,6 +25,13 @@ function isTauriRuntime() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+function compactError(error: string | null | undefined, maxLength = 72) {
+  const normalized = error?.replace(/\s+/g, " ").trim();
+  if (!normalized) return "";
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
+}
+
 export async function getUnblockHealth(): Promise<ProviderHealthSnapshot[]> {
   if (!isTauriRuntime()) return [];
   return invoke<ProviderHealthSnapshot[]>("get_unblock_health");
@@ -51,5 +58,7 @@ export function providerHealthDetail(health?: ProviderHealthSnapshot) {
   const success = `${Math.round(health.successRate * 100)}% 命中`;
   const latency =
     health.averageLatencyMs == null ? "" : ` · ${health.averageLatencyMs}ms`;
-  return `${success}${latency} · ${health.errors} 次异常`;
+  const recentError = compactError(health.lastError);
+  const errorDetail = recentError ? ` · 最近：${recentError}` : "";
+  return `${success}${latency} · ${health.errors} 次异常${errorDetail}`;
 }
