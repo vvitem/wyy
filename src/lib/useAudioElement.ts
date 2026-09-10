@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { reportUnblockPlaybackFailure } from "./api";
+import { reportableMediaError } from "./mediaError";
 
 type UseAudioElementOptions = {
   volume: number;
@@ -22,9 +24,29 @@ export function useAudioElement({
     if (typeof Audio === "undefined") return;
     const el = new Audio();
     el.preload = "metadata";
+    let reportedUrl: string | null = null;
+
+    const onLoadStart = () => {
+      reportedUrl = null;
+    };
+    const onMediaError = () => {
+      const label = reportableMediaError(el.error?.code ?? 0);
+      if (!label) return;
+      const sourceUrl = el.getAttribute("src") || el.currentSrc;
+      if (!sourceUrl || reportedUrl === sourceUrl) return;
+      reportedUrl = sourceUrl;
+      const detail = el.error?.message?.trim();
+      const message = detail ? `${label}: ${detail}` : label;
+      void reportUnblockPlaybackFailure(sourceUrl, message).catch(() => undefined);
+    };
+
+    el.addEventListener("loadstart", onLoadStart);
+    el.addEventListener("error", onMediaError);
     audioRef.current = el;
     setAudio(el);
     return () => {
+      el.removeEventListener("loadstart", onLoadStart);
+      el.removeEventListener("error", onMediaError);
       onDisposeRef.current();
       el.pause();
       el.removeAttribute("src");
