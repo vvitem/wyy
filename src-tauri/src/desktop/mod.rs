@@ -31,12 +31,26 @@ pub fn setup_tray<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "tray-toggle", "播放 / 暂停", true, None::<&str>)?;
     let previous = MenuItem::with_id(app, "tray-previous", "上一首", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "tray-next", "下一首", true, None::<&str>)?;
+    let mute = MenuItem::with_id(app, "tray-mute", "静音 / 恢复", true, None::<&str>)?;
+    let volume_down = MenuItem::with_id(app, "tray-volume-down", "音量 -", true, None::<&str>)?;
+    let volume_up = MenuItem::with_id(app, "tray-volume-up", "音量 +", true, None::<&str>)?;
     let mini = MenuItem::with_id(app, "tray-mini", "迷你播放器", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "tray-quit", "退出 WYYYY", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&show, &toggle, &previous, &next, &mini, &separator, &quit],
+        &[
+            &show,
+            &toggle,
+            &previous,
+            &next,
+            &mute,
+            &volume_down,
+            &volume_up,
+            &mini,
+            &separator,
+            &quit,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
@@ -57,6 +71,12 @@ pub fn setup_tray<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
                 emit_playback_action(app, "previous");
             } else if event.id() == "tray-next" {
                 emit_playback_action(app, "next");
+            } else if event.id() == "tray-mute" {
+                emit_playback_action(app, "mute");
+            } else if event.id() == "tray-volume-down" {
+                emit_playback_action(app, "volume-down");
+            } else if event.id() == "tray-volume-up" {
+                emit_playback_action(app, "volume-up");
             } else if event.id() == "tray-mini" {
                 emit_open_mini_player(app);
             } else if event.id() == "tray-quit" {
