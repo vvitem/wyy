@@ -30,6 +30,8 @@ jobs:
       # Ad-hoc signing prevents unsigned bundles from being treated as damaged,
       # while keeping this workflow usable without Apple Developer secrets.
       APPLE_SIGNING_IDENTITY: "-"
+      VITE_WYYYY_UPDATE_ENDPOINT: ${{ vars.WYYYY_UPDATE_ENDPOINT }}
+      VITE_WYYYY_UPDATE_PUBKEY: ${{ vars.WYYYY_UPDATE_PUBKEY }}
 
     steps:
       - name: Checkout
