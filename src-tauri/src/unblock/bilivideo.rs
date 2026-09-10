@@ -4,14 +4,17 @@ use crate::models::Track;
 use md5::{Digest, Md5};
 use reqwest::header::{COOKIE, REFERER, SET_COOKIE, USER_AGENT};
 use serde_json::Value;
-use std::{collections::BTreeMap, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    collections::BTreeMap,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
-const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36";
+const BROWSER_UA: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36";
 const MIXIN_KEY_ENC_TAB: [usize; 64] = [
-    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
-    33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40,
-    61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11,
-    36, 20, 34, 44, 52,
+    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29,
+    28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25,
+    54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
 ];
 
 fn md5_hex(value: &str) -> String {
@@ -168,7 +171,11 @@ fn video_confidence(track: &Track, title: &str, duration_ms: Option<u64>) -> Opt
     }
     let noisy = ["翻唱", "cover", "live", "现场", "remix", "加速", "spedup"]
         .iter()
-        .any(|marker| title.to_ascii_lowercase().contains(&marker.to_ascii_lowercase()));
+        .any(|marker| {
+            title
+                .to_ascii_lowercase()
+                .contains(&marker.to_ascii_lowercase())
+        });
     if noisy {
         None
     } else if duration_ms.is_some() {
@@ -237,7 +244,11 @@ pub(crate) async fn resolve(
         if bvid.is_empty() {
             continue;
         }
-        let title = strip_html(item.get("title").and_then(Value::as_str).unwrap_or_default());
+        let title = strip_html(
+            item.get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        );
         let duration_ms = item
             .get("duration")
             .and_then(Value::as_str)
@@ -310,11 +321,9 @@ pub(crate) async fn resolve(
         .pointer("/data/dash/audio")
         .and_then(Value::as_array)
         .and_then(|items| {
-            items.iter().max_by_key(|item| {
-                item.get("bandwidth")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0)
-            })
+            items
+                .iter()
+                .max_by_key(|item| item.get("bandwidth").and_then(Value::as_u64).unwrap_or(0))
         })
     else {
         return Ok(None);
@@ -362,28 +371,25 @@ mod tests {
 
     #[test]
     fn strips_search_highlight_markup() {
-        assert_eq!(strip_html("<em class=\"keyword\">Example</em> Song"), "Example Song");
+        assert_eq!(
+            strip_html("<em class=\"keyword\">Example</em> Song"),
+            "Example Song"
+        );
     }
 
     #[test]
     fn rejects_cover_and_wrong_duration() {
-        assert!(video_confidence(
-            &track(),
-            "Example Artist - Example Song",
-            Some(201_000)
-        )
-        .is_some());
+        assert!(
+            video_confidence(&track(), "Example Artist - Example Song", Some(201_000)).is_some()
+        );
         assert!(video_confidence(
             &track(),
             "Example Artist - Example Song cover",
             Some(201_000)
         )
         .is_none());
-        assert!(video_confidence(
-            &track(),
-            "Example Artist - Example Song",
-            Some(220_000)
-        )
-        .is_none());
+        assert!(
+            video_confidence(&track(), "Example Artist - Example Song", Some(220_000)).is_none()
+        );
     }
 }
