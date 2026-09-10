@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, SETTINGS_VERSION, migrateAppSettings } from "./settings";
 
+const V6_DEFAULT_SOURCES = ["bodian", "kugou", "qq", "bilivideo", "custom"];
+
 describe("migrateAppSettings", () => {
   it("returns safe defaults for missing or malformed data", () => {
     expect(migrateAppSettings(null)).toEqual(DEFAULT_SETTINGS);
@@ -36,7 +38,7 @@ describe("migrateAppSettings", () => {
         autoBypassUnhealthy: false,
         mode: "fixed",
         fixedSource: "kugou",
-        sourcePriority: ["kugou", "custom"],
+        sourcePriority: ["kugou", "ytdlp", "custom"],
         customResolverEndpoint: "https://resolver.example.com/resolve",
         failureBehavior: "stop",
       },
@@ -55,12 +57,12 @@ describe("migrateAppSettings", () => {
     expect(value.unblock.autoBypassUnhealthy).toBe(false);
     expect(value.unblock.mode).toBe("fixed");
     expect(value.unblock.fixedSource).toBe("kugou");
-    expect(value.unblock.sourcePriority).toEqual(["kugou", "custom"]);
+    expect(value.unblock.sourcePriority).toEqual(["kugou", "ytdlp", "custom"]);
     expect(value.unblock.customResolverEndpoint).toContain("resolver.example.com");
     expect(value.unblock.failureBehavior).toBe("stop");
   });
 
-  it("migrates the old official/custom default to the Bodian fast lane", () => {
+  it("migrates the old official/custom default to the v6 smart lane", () => {
     const value = migrateAppSettings({
       version: 2,
       unblock: {
@@ -68,7 +70,7 @@ describe("migrateAppSettings", () => {
         sourcePriority: ["official", "custom"],
       },
     });
-    expect(value.unblock.sourcePriority).toEqual(["bodian", "kugou", "custom"]);
+    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
   });
 
   it("migrates the v4 automatic defaults away from pyncmd", () => {
@@ -82,7 +84,20 @@ describe("migrateAppSettings", () => {
       },
     });
     expect(value.unblock.fixedSource).toBe("bodian");
-    expect(value.unblock.sourcePriority).toEqual(["bodian", "kugou", "custom"]);
+    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
+  });
+
+  it("migrates the v5 Bodian defaults to include login and built-in slow lanes", () => {
+    const value = migrateAppSettings({
+      version: 5,
+      unblock: {
+        enabled: true,
+        mode: "auto",
+        fixedSource: "bodian",
+        sourcePriority: ["bodian", "kugou", "custom"],
+      },
+    });
+    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
   });
 
   it("preserves an explicitly fixed compatibility source", () => {
@@ -100,7 +115,7 @@ describe("migrateAppSettings", () => {
     expect(value.unblock.sourcePriority).toEqual(["pyncmd"]);
   });
 
-  it("defaults older settings to safe update, gray and volume shortcut behavior", () => {
+  it("defaults older settings to safe update and gray behavior", () => {
     const value = migrateAppSettings({
       version: 1,
       shortcuts: { enabled: true },
@@ -114,7 +129,7 @@ describe("migrateAppSettings", () => {
     expect(value.unblock.failureBehavior).toBe("skip");
     expect(value.unblock.mode).toBe("auto");
     expect(value.unblock.fixedSource).toBe("bodian");
-    expect(value.unblock.sourcePriority).toEqual(["bodian", "kugou", "custom"]);
+    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
     expect(value.unblock.validateAudio).toBe(true);
     expect(value.unblock.autoBypassUnhealthy).toBe(true);
   });
