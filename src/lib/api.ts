@@ -152,6 +152,14 @@ export async function setUnblockConfig(
   await call<void>("set_unblock_config", { config });
 }
 
+export async function reportUnblockPlaybackFailure(
+  url: string,
+  error: string,
+): Promise<boolean> {
+  if (!isTauri() || !url) return false;
+  return call<boolean>("report_unblock_playback_failure", { url, error });
+}
+
 export async function authStatus(): Promise<AuthStatus> {
   return callOrBrowserFallback("auth_status", undefined, {
     loggedIn: false,
