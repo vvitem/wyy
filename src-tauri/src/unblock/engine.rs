@@ -5,6 +5,7 @@ use crate::api::{ApiError, NeteaseClient};
 use crate::models::{PlayUrl, PlayVia, Track, TrackPrivilege};
 use serde::{Deserialize, Serialize};
 use std::{
+    cmp::Ordering,
     collections::HashMap,
     time::{Duration, Instant},
 };
@@ -131,6 +132,36 @@ impl ProviderHealth {
             None => latency_ms,
         });
     }
+
+    fn attempts(&self) -> u64 {
+        self.successes
+            .saturating_add(self.misses)
+            .saturating_add(self.errors)
+    }
+
+    fn auto_score(&self) -> f64 {
+        let attempts = self.attempts();
+        if attempts < 3 {
+            return 0.5;
+        }
+        let success_rate = self.successes as f64 / attempts as f64;
+        let error_rate = self.errors as f64 / attempts as f64;
+        let latency_score = self
+            .average_latency_ms
+            .map(|latency| 1.0 - (latency / 4_000.0).clamp(0.0, 1.0))
+            .unwrap_or(0.5);
+        success_rate * 0.55 + latency_score * 0.25 + (1.0 - error_rate) * 0.20
+    }
+}
+
+fn source_lane(source: &str) -> u8 {
+    match source {
+        "bodian" | "kugou" | "qq" => 0,
+        "ytdlp" | "bilivideo" => 1,
+        "custom" => 2,
+        "pyncmd" | "kuwo" => 3,
+        _ => 4,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -207,6 +238,32 @@ impl UnblockRuntime {
                 value,
             },
         );
+    }
+
+    async fn ordered_sources(&self, configured: &[String]) -> Vec<String> {
+        let health = self.health.lock().await;
+        let positions: HashMap<&str, usize> = configured
+            .iter()
+            .enumerate()
+            .map(|(index, source)| (source.as_str(), index))
+            .collect();
+        let mut ordered = configured.to_vec();
+        ordered.sort_by(|left, right| {
+            let lane_order = source_lane(left).cmp(&source_lane(right));
+            if lane_order != Ordering::Equal {
+                return lane_order;
+            }
+            let left_score = health.get(left).map(ProviderHealth::auto_score).unwrap_or(0.5);
+            let right_score = health
+                .get(right)
+                .map(ProviderHealth::auto_score)
+                .unwrap_or(0.5);
+            right_score
+                .partial_cmp(&left_score)
+                .unwrap_or(Ordering::Equal)
+                .then_with(|| positions[left.as_str()].cmp(&positions[right.as_str()]))
+        });
+        ordered
     }
 
     async fn provider_ready(&self, source: &str, bypass_unhealthy: bool) -> bool {
@@ -361,7 +418,7 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
     }
 
     let sources = match config.mode {
-        SourceMode::Auto => config.source_priority.clone(),
+        SourceMode::Auto => runtime.ordered_sources(&config.source_priority).await,
         SourceMode::Fixed => vec![normalize_fixed_source(&config.fixed_source)],
     };
 
@@ -494,7 +551,8 @@ pub async fn resolve_play_url(
 #[cfg(test)]
 mod tests {
     use super::{
-        default_sources, normalize_source_priority, FailureBehavior, SourceMode, UnblockConfig,
+        default_sources, normalize_source_priority, source_lane, FailureBehavior, ProviderHealth,
+        SourceMode, UnblockConfig,
     };
 
     #[test]
@@ -526,6 +584,26 @@ mod tests {
             ]),
             vec!["bodian", "ytdlp"]
         );
+    }
+
+    #[test]
+    fn health_score_rewards_success_and_lower_latency() {
+        let fast = ProviderHealth {
+            successes: 8,
+            misses: 1,
+            errors: 1,
+            average_latency_ms: Some(400.0),
+            ..ProviderHealth::default()
+        };
+        let weak = ProviderHealth {
+            successes: 3,
+            misses: 4,
+            errors: 3,
+            average_latency_ms: Some(2_500.0),
+            ..ProviderHealth::default()
+        };
+        assert!(fast.auto_score() > weak.auto_score());
+        assert!(source_lane("kugou") < source_lane("bilivideo"));
     }
 
     #[test]
