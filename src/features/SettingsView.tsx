@@ -1,12 +1,20 @@
+import { useEffect, useState } from "react";
 import type { AppSettings } from "../lib/settings";
+import {
+  getUnblockHealth,
+  providerHealthDetail,
+  providerHealthLabel,
+  type ProviderHealthSnapshot,
+} from "../lib/unblockHealth";
 import type { AppUpdaterState } from "../lib/useAppUpdater";
 import "./SettingsView.css";
 
 const UNBLOCK_SOURCES = [
-  { id: "pyncmd", label: "pyncmd", note: "按网易云歌曲 ID 解析" },
-  { id: "kugou", label: "酷狗", note: "高置信度搜索匹配" },
-  { id: "custom", label: "自定义", note: "你配置的 Resolver" },
-  { id: "kuwo", label: "酷我", note: "上游不稳定，默认关闭" },
+  { id: "bodian", label: "波点 / Bodian", note: "快速主力 · 高置信度匹配" },
+  { id: "kugou", label: "酷狗", note: "快速主力 · 无需登录" },
+  { id: "custom", label: "自定义", note: "备用 · 你配置的 Resolver" },
+  { id: "pyncmd", label: "pyncmd", note: "兼容 · 第三方聚合，默认关闭" },
+  { id: "kuwo", label: "酷我", note: "兼容 · 上游不稳定，默认关闭" },
 ] as const;
 
 interface Props {
@@ -104,6 +112,34 @@ export function SettingsView({
   onDownloadUpdate,
   onInstallUpdate,
 }: Props) {
+  const [providerHealth, setProviderHealth] = useState<ProviderHealthSnapshot[]>([]);
+
+  useEffect(() => {
+    if (!settings.unblock.enabled) {
+      setProviderHealth([]);
+      return;
+    }
+    let disposed = false;
+    const refresh = async () => {
+      try {
+        const health = await getUnblockHealth();
+        if (!disposed) setProviderHealth(health);
+      } catch {
+        if (!disposed) setProviderHealth([]);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5_000);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+  }, [settings.unblock.enabled]);
+
+  const healthBySource = new Map(
+    providerHealth.map((health) => [health.source, health] as const),
+  );
+
   const updateGeneral = (partial: Partial<AppSettings["general"]>) =>
     onChange({
       ...settings,
@@ -340,7 +376,9 @@ export function SettingsView({
               <h2>自动更新</h2>
               <p>签名校验后下载，安装动作仍由你确认。</p>
             </div>
-            <span className={`settings-badge ${updaterConfigured ? "is-ready" : ""}`}>
+            <span
+              className={`settings-badge ${updaterConfigured ? "is-ready" : ""}`}
+            >
               {updaterConfigured ? "已配置" : "需配置源"}
             </span>
           </div>
@@ -392,7 +430,9 @@ export function SettingsView({
                 className="settings-input settings-input--wide"
                 value={settings.updates.endpoint}
                 placeholder="https://updates.example.com/{channel}/latest.json"
-                onChange={(event) => updateUpdates({ endpoint: event.target.value })}
+                onChange={(event) =>
+                  updateUpdates({ endpoint: event.target.value })
+                }
                 spellCheck={false}
               />
             </label>
@@ -402,7 +442,9 @@ export function SettingsView({
                 className="settings-input settings-textarea"
                 value={settings.updates.pubkey}
                 placeholder="Tauri updater public key"
-                onChange={(event) => updateUpdates({ pubkey: event.target.value })}
+                onChange={(event) =>
+                  updateUpdates({ pubkey: event.target.value })
+                }
                 spellCheck={false}
               />
             </label>
@@ -414,7 +456,10 @@ export function SettingsView({
             ) : null}
           </div>
           {progress !== null && updaterState?.phase === "downloading" ? (
-            <div className="settings-progress" aria-label={`更新下载 ${progress}%`}>
+            <div
+              className="settings-progress"
+              aria-label={`更新下载 ${progress}%`}
+            >
               <span style={{ width: `${progress}%` }} />
             </div>
           ) : null}
@@ -422,18 +467,29 @@ export function SettingsView({
             <button
               type="button"
               className="settings-action settings-action--secondary"
-              disabled={updaterState?.phase === "checking" || updaterState?.phase === "downloading"}
+              disabled={
+                updaterState?.phase === "checking" ||
+                updaterState?.phase === "downloading"
+              }
               onClick={onCheckUpdate}
             >
               检查更新
             </button>
             {updaterState?.phase === "available" ? (
-              <button type="button" className="settings-action" onClick={onDownloadUpdate}>
+              <button
+                type="button"
+                className="settings-action"
+                onClick={onDownloadUpdate}
+              >
                 下载更新
               </button>
             ) : null}
             {updaterState?.phase === "downloaded" ? (
-              <button type="button" className="settings-action" onClick={onInstallUpdate}>
+              <button
+                type="button"
+                className="settings-action"
+                onClick={onInstallUpdate}
+              >
                 安装并重启
               </button>
             ) : null}
@@ -444,14 +500,14 @@ export function SettingsView({
           <div className="settings-card__head">
             <div>
               <h2>灰歌处理</h2>
-              <p>官方音源优先；可选择自动切换多个备用源，或固定使用指定音源。</p>
+              <p>官方音源优先；自动链路会跳过熔断源，并在播放前预验证候选音频。</p>
             </div>
-            <span className="settings-badge is-ready">已接入</span>
+            <span className="settings-badge is-ready">v2</span>
           </div>
           <div className="settings-row">
             <div>
               <strong>启用灰歌回退</strong>
-              <p>默认自动尝试 pyncmd、酷狗和自定义 Resolver；酷我需手动启用。</p>
+              <p>默认快速链路为波点、酷狗和自定义 Resolver；pyncmd / 酷我仅兼容保留。</p>
             </div>
             <Toggle
               label="启用灰歌回退"
@@ -468,11 +524,13 @@ export function SettingsView({
               className="settings-select"
               value={settings.unblock.mode}
               onChange={(event) =>
-                updateUnblock({ mode: event.target.value === "fixed" ? "fixed" : "auto" })
+                updateUnblock({
+                  mode: event.target.value === "fixed" ? "fixed" : "auto",
+                })
               }
               aria-label="灰歌音源策略"
             >
-              <option value="auto">自动切换</option>
+              <option value="auto">智能自动</option>
               <option value="fixed">指定音源</option>
             </select>
           </div>
@@ -484,22 +542,37 @@ export function SettingsView({
                 <span>{settings.unblock.sourcePriority.join(" → ")}</span>
               </div>
               <div className="settings-source-grid">
-                {UNBLOCK_SOURCES.map((source) => (
-                  <div className="settings-source-option" key={source.id}>
-                    <div>
-                      <strong>{source.label}</strong>
-                      <small>{source.note}</small>
+                {UNBLOCK_SOURCES.map((source) => {
+                  const health = healthBySource.get(source.id);
+                  return (
+                    <div
+                      className="settings-source-option"
+                      key={source.id}
+                      title={health?.lastError || undefined}
+                    >
+                      <div>
+                        <strong>
+                          {source.label} · {providerHealthLabel(health)}
+                        </strong>
+                        <small>
+                          {source.note} · {providerHealthDetail(health)}
+                        </small>
+                      </div>
+                      <Toggle
+                        label={`自动回退 ${source.label}`}
+                        checked={settings.unblock.sourcePriority.includes(
+                          source.id,
+                        )}
+                        onChange={(enabled) =>
+                          setAutoSourceEnabled(source.id, enabled)
+                        }
+                      />
                     </div>
-                    <Toggle
-                      label={`自动回退 ${source.label}`}
-                      checked={settings.unblock.sourcePriority.includes(source.id)}
-                      onChange={(enabled) => setAutoSourceEnabled(source.id, enabled)}
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <p className="settings-source-warning">
-                酷我默认不加入自动链路：其 convert_url 目前可能返回“请在酷我音乐 APP 播放”的提示音。需要时仍可手动启用或指定酷我。
+                pyncmd 属于第三方聚合兼容源；酷我仍可能返回 APP 提示音。二者默认均不加入自动链路，需要时可手动启用。
               </p>
             </div>
           ) : (
@@ -513,13 +586,16 @@ export function SettingsView({
                 value={settings.unblock.fixedSource}
                 onChange={(event) =>
                   updateUnblock({
-                    fixedSource: event.target.value as AppSettings["unblock"]["fixedSource"],
+                    fixedSource: event.target
+                      .value as AppSettings["unblock"]["fixedSource"],
                   })
                 }
                 aria-label="指定灰歌音源"
               >
                 {UNBLOCK_SOURCES.map((source) => (
-                  <option key={source.id} value={source.id}>{source.label}</option>
+                  <option key={source.id} value={source.id}>
+                    {source.label}
+                  </option>
                 ))}
               </select>
             </div>
@@ -528,12 +604,38 @@ export function SettingsView({
           <div className="settings-row">
             <div>
               <strong>高置信度匹配</strong>
-              <p>默认要求 ≥90%，综合歌名、歌手、专辑与时长，避免错歌。</p>
+              <p>默认要求 ≥90%，并硬性拒绝与目标时长相差超过 8 秒的已知候选。</p>
             </div>
             <Toggle
               label="高置信度灰歌匹配"
               checked={settings.unblock.highConfidenceOnly}
-              onChange={(highConfidenceOnly) => updateUnblock({ highConfidenceOnly })}
+              onChange={(highConfidenceOnly) =>
+                updateUnblock({ highConfidenceOnly })
+              }
+            />
+          </div>
+          <div className="settings-row">
+            <div>
+              <strong>音频预验证</strong>
+              <p>播放前检查 HTTP、Content-Type、媒体体积和候选时长，拦截短提示音与伪音频。</p>
+            </div>
+            <Toggle
+              label="灰歌音频预验证"
+              checked={settings.unblock.validateAudio}
+              onChange={(validateAudio) => updateUnblock({ validateAudio })}
+            />
+          </div>
+          <div className="settings-row">
+            <div>
+              <strong>自动绕过异常源</strong>
+              <p>同一音源连续异常 3 次后熔断 10 分钟，避免每首歌都等待坏源超时。</p>
+            </div>
+            <Toggle
+              label="自动绕过异常灰歌源"
+              checked={settings.unblock.autoBypassUnhealthy}
+              onChange={(autoBypassUnhealthy) =>
+                updateUnblock({ autoBypassUnhealthy })
+              }
             />
           </div>
           <div className="settings-row">
@@ -546,7 +648,8 @@ export function SettingsView({
               value={settings.unblock.failureBehavior}
               onChange={(event) =>
                 updateUnblock({
-                  failureBehavior: event.target.value === "stop" ? "stop" : "skip",
+                  failureBehavior:
+                    event.target.value === "stop" ? "stop" : "skip",
                 })
               }
               aria-label="灰歌失败行为"
@@ -563,7 +666,9 @@ export function SettingsView({
                 value={settings.unblock.customResolverEndpoint}
                 placeholder="https://resolver.example.com/resolve"
                 onChange={(event) =>
-                  updateUnblock({ customResolverEndpoint: event.target.value })
+                  updateUnblock({
+                    customResolverEndpoint: event.target.value,
+                  })
                 }
                 spellCheck={false}
               />
