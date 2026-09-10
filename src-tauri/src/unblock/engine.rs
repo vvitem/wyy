@@ -762,18 +762,22 @@ mod tests {
         runtime
             .remember_playback_source("https://audio.example/test.mp3", "1", "kugou")
             .await;
-        assert!(runtime
-            .report_playback_failure(
-                "https://audio.example/test.mp3",
-                "MEDIA_ERR_NETWORK".into()
-            )
-            .await);
-        assert!(!runtime
-            .report_playback_failure(
-                "https://audio.example/test.mp3",
-                "MEDIA_ERR_NETWORK".into()
-            )
-            .await);
+        assert!(
+            runtime
+                .report_playback_failure(
+                    "https://audio.example/test.mp3",
+                    "MEDIA_ERR_NETWORK".into()
+                )
+                .await
+        );
+        assert!(
+            !runtime
+                .report_playback_failure(
+                    "https://audio.example/test.mp3",
+                    "MEDIA_ERR_NETWORK".into()
+                )
+                .await
+        );
 
         let health = runtime.health.lock().await;
         let state = health.get("kugou").expect("kugou health");
