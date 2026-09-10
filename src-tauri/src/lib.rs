@@ -79,6 +79,7 @@ pub fn run() {
             commands::get_cloud_songs,
             commands::resolve_play_url,
             commands::set_unblock_config,
+            commands::get_unblock_health,
             commands::player_snapshot,
             commands::player_play_track,
             commands::player_toggle,
