@@ -1,3 +1,4 @@
+use super::credentials::qq_credential_status;
 use super::providers::resolve_source;
 use super::validator::validate_audio_url;
 use crate::api::{ApiError, NeteaseClient};
@@ -14,7 +15,16 @@ const MISS_TTL: Duration = Duration::from_secs(2 * 60);
 const PROVIDER_COOLDOWN: Duration = Duration::from_secs(10 * 60);
 const PROVIDER_FAILURE_THRESHOLD: u32 = 3;
 const EWMA_ALPHA: f64 = 0.25;
-const SUPPORTED_SOURCES: &[&str] = &["bodian", "kugou", "pyncmd", "kuwo", "custom"];
+const SUPPORTED_SOURCES: &[&str] = &[
+    "bodian",
+    "kugou",
+    "qq",
+    "ytdlp",
+    "bilivideo",
+    "pyncmd",
+    "kuwo",
+    "custom",
+];
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -60,9 +70,16 @@ fn default_true() -> bool {
 }
 
 pub(crate) fn default_sources() -> Vec<String> {
-    // Fast lane defaults. pyncmd and Kuwo remain compatibility providers but
-    // are opt-in because they depend on less reliable upstream behavior.
-    vec!["bodian".into(), "kugou".into(), "custom".into()]
+    // Fast lane first; QQ is effectively skipped until credentials exist.
+    // BiliVideo is the built-in slow fallback. yt-dlp stays opt-in because it
+    // requires an external binary. pyncmd and Kuwo remain compatibility-only.
+    vec![
+        "bodian".into(),
+        "kugou".into(),
+        "qq".into(),
+        "bilivideo".into(),
+        "custom".into(),
+    ]
 }
 
 fn default_fixed_source() -> String {
@@ -247,6 +264,7 @@ impl UnblockRuntime {
     }
 
     pub async fn health_snapshot(&self) -> Vec<ProviderHealthSnapshot> {
+        let qq_configured = qq_credential_status().configured;
         let health = self.health.lock().await;
         let now = Instant::now();
         SUPPORTED_SOURCES
@@ -262,7 +280,9 @@ impl UnblockRuntime {
                     .and_then(|retry_at| retry_at.checked_duration_since(now))
                     .map(|duration| duration.as_millis().min(u64::MAX as u128) as u64)
                     .unwrap_or(0);
-                let status = if cooldown_remaining_ms > 0 {
+                let status = if *source == "qq" && !qq_configured {
+                    "login-required"
+                } else if cooldown_remaining_ms > 0 {
                     "cooldown"
                 } else if errors > 0 && successes == 0 {
                     "degraded"
@@ -323,6 +343,10 @@ pub(crate) fn normalize_source_priority(sources: Vec<String>) -> Vec<String> {
     }
 }
 
+fn source_configured(source: &str) -> bool {
+    source != "qq" || qq_credential_status().configured
+}
+
 async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, String> {
     let config = runtime.config().await;
     if !config.enabled {
@@ -342,6 +366,9 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
     };
 
     for source in &sources {
+        if !source_configured(source) {
+            continue;
+        }
         let should_bypass = config.mode == SourceMode::Auto && config.auto_bypass_unhealthy;
         if !runtime.provider_ready(source, should_bypass).await {
             continue;
@@ -471,20 +498,21 @@ mod tests {
     };
 
     #[test]
-    fn default_provider_order_prefers_bodian_and_kugou() {
-        assert_eq!(default_sources(), vec!["bodian", "kugou", "custom"]);
+    fn default_provider_order_has_fast_then_builtin_slow_lane() {
+        assert_eq!(
+            default_sources(),
+            vec!["bodian", "kugou", "qq", "bilivideo", "custom"]
+        );
     }
 
     #[test]
-    fn compatibility_sources_are_opt_in() {
+    fn compatibility_and_external_binary_sources_are_opt_in() {
         let config = UnblockConfig::default();
         assert_eq!(config.mode, SourceMode::Auto);
         assert_eq!(config.fixed_source, "bodian");
-        assert!(!config
-            .source_priority
-            .iter()
-            .any(|source| source == "pyncmd"));
-        assert!(!config.source_priority.iter().any(|source| source == "kuwo"));
+        for source in ["pyncmd", "kuwo", "ytdlp"] {
+            assert!(!config.source_priority.iter().any(|item| item == source));
+        }
     }
 
     #[test]
@@ -494,9 +522,9 @@ mod tests {
                 "official".into(),
                 "bodian".into(),
                 "unknown".into(),
-                "kugou".into(),
+                "ytdlp".into(),
             ]),
-            vec!["bodian", "kugou"]
+            vec!["bodian", "ytdlp"]
         );
     }
 
