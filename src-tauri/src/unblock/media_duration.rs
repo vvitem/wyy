@@ -298,7 +298,10 @@ mod tests {
         let valid_trak = mp4_box(b"trak", mp4_box(b"mdia", mdhd));
         let mut moov_payload = invalid_trak;
         moov_payload.extend_from_slice(&valid_trak);
-        assert_eq!(m4a_duration_ms(&mp4_box(b"moov", moov_payload)), Some(200_000));
+        assert_eq!(
+            m4a_duration_ms(&mp4_box(b"moov", moov_payload)),
+            Some(200_000)
+        );
     }
 
     #[test]
