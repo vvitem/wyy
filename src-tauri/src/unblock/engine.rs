@@ -10,12 +10,16 @@ use std::{
     collections::HashMap,
     time::{Duration, Instant},
 };
-use tokio::sync::{Mutex, RwLock};
+use tokio::{
+    sync::{Mutex, RwLock},
+    time::timeout,
+};
 
 const HIT_TTL: Duration = Duration::from_secs(30 * 60);
 const MISS_TTL: Duration = Duration::from_secs(2 * 60);
 const PROVIDER_COOLDOWN: Duration = Duration::from_secs(10 * 60);
 const PROVIDER_FAILURE_THRESHOLD: u32 = 3;
+const FALLBACK_TOTAL_BUDGET: Duration = Duration::from_secs(18);
 const YTDLP_AVAILABILITY_TTL: Duration = Duration::from_secs(30);
 const EWMA_ALPHA: f64 = 0.25;
 const SUPPORTED_SOURCES: &[&str] = &[
@@ -431,7 +435,7 @@ pub(crate) fn normalize_source_priority(sources: Vec<String>) -> Vec<String> {
     }
 }
 
-async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, String> {
+async fn fallback_inner(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, String> {
     let config = runtime.config().await;
     if !config.enabled {
         return Err("灰歌回退已关闭".into());
@@ -545,6 +549,16 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
         Err(format!("指定音源 {} 暂无可用播放地址", config.fixed_source))
     } else {
         Err("当前歌曲暂无可用回退音源".into())
+    }
+}
+
+async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, String> {
+    match timeout(FALLBACK_TOTAL_BUDGET, fallback_inner(runtime, track)).await {
+        Ok(result) => result,
+        Err(_) => Err(format!(
+            "灰歌回退总耗时超过 {} 秒",
+            FALLBACK_TOTAL_BUDGET.as_secs()
+        )),
     }
 }
 
