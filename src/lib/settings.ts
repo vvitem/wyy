@@ -1,10 +1,10 @@
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 
 export type CloseBehavior = "tray" | "quit";
 export type UpdateChannel = "stable" | "beta";
 export type GrayFailureBehavior = "skip" | "stop";
 export type UnblockMode = "auto" | "fixed";
-export type UnblockSource = "pyncmd" | "kugou" | "kuwo" | "custom";
+export type UnblockSource = "bodian" | "kugou" | "pyncmd" | "kuwo" | "custom";
 
 const BUILD_UPDATE_ENDPOINT = (
   import.meta.env.VITE_WYYYY_UPDATE_ENDPOINT ?? ""
@@ -14,7 +14,7 @@ const BUILD_UPDATE_PUBKEY = (
 ).trim();
 
 export type AppSettings = {
-  version: 4;
+  version: 5;
   general: {
     trayEnabled: boolean;
     closeBehavior: CloseBehavior;
@@ -45,6 +45,8 @@ export type AppSettings = {
   unblock: {
     enabled: boolean;
     highConfidenceOnly: boolean;
+    validateAudio: boolean;
+    autoBypassUnhealthy: boolean;
     mode: UnblockMode;
     fixedSource: UnblockSource;
     sourcePriority: UnblockSource[];
@@ -85,11 +87,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   unblock: {
     enabled: true,
     highConfidenceOnly: true,
+    validateAudio: true,
+    autoBypassUnhealthy: true,
     mode: "auto",
-    fixedSource: "pyncmd",
-    // Kuwo is opt-in in auto mode: its upstream increasingly returns a
-    // spoken "open in Kuwo app" placeholder instead of the actual song.
-    sourcePriority: ["pyncmd", "kugou", "custom"],
+    fixedSource: "bodian",
+    // Fast default lane. pyncmd and Kuwo are compatibility providers and stay opt-in.
+    sourcePriority: ["bodian", "kugou", "custom"],
     customResolverEndpoint: "",
     failureBehavior: "skip",
   },
@@ -117,24 +120,31 @@ function nonEmptyText(value: unknown, fallback: string) {
 }
 
 function isUnblockSource(value: unknown): value is UnblockSource {
-  return value === "pyncmd" || value === "kugou" || value === "kuwo" || value === "custom";
+  return (
+    value === "bodian" ||
+    value === "kugou" ||
+    value === "pyncmd" ||
+    value === "kuwo" ||
+    value === "custom"
+  );
 }
 
-function sourcePriorityForVersion(root: UnknownRecord, unblock: UnknownRecord): UnblockSource[] {
+function sourcePriorityForVersion(
+  root: UnknownRecord,
+  unblock: UnknownRecord,
+): UnblockSource[] {
   const incomingVersion =
     typeof root.version === "number" && Number.isFinite(root.version)
       ? root.version
       : 0;
   const incoming = Array.isArray(unblock.sourcePriority)
     ? unblock.sourcePriority
-        .map((item) => (typeof item === "string" ? item.trim().toLowerCase() : ""))
+        .map((item) =>
+          typeof item === "string" ? item.trim().toLowerCase() : "",
+        )
         .filter(isUnblockSource)
     : [];
 
-  // v1/v2 shipped with ["official", "custom"]. Official is no longer a
-  // fallback provider (it is always tried first), so transparently migrate that
-  // old default to the new built-in provider chain. Preserve genuinely custom
-  // source lists instead of rewriting user intent.
   if (
     incomingVersion < 3 &&
     Array.isArray(unblock.sourcePriority) &&
@@ -145,12 +155,18 @@ function sourcePriorityForVersion(root: UnknownRecord, unblock: UnknownRecord): 
     return [...DEFAULT_SETTINGS.unblock.sourcePriority];
   }
 
-  // v3 exposed Kuwo in the default automatic chain. Upstream now frequently
-  // serves a spoken mobile-app placeholder, so migrate only that exact old
-  // default to the safer auto chain while preserving user-customized lists.
   if (
     incomingVersion < 4 &&
     incoming.join(",") === "pyncmd,kugou,kuwo,custom"
+  ) {
+    return [...DEFAULT_SETTINGS.unblock.sourcePriority];
+  }
+
+  // v4's automatic default put pyncmd first. v5 moves to the maintained
+  // Bodian + Kugou fast lane, while preserving any user-customized ordering.
+  if (
+    incomingVersion < 5 &&
+    incoming.join(",") === "pyncmd,kugou,custom"
   ) {
     return [...DEFAULT_SETTINGS.unblock.sourcePriority];
   }
@@ -167,6 +183,10 @@ export function migrateAppSettings(value: unknown): AppSettings {
   const miniPlayer = record(root.miniPlayer);
   const updates = record(root.updates);
   const unblock = record(root.unblock);
+  const incomingVersion =
+    typeof root.version === "number" && Number.isFinite(root.version)
+      ? root.version
+      : 0;
 
   const trayEnabled = bool(
     general.trayEnabled,
@@ -182,9 +202,16 @@ export function migrateAppSettings(value: unknown): AppSettings {
     rawFailureBehavior === "stop" ? "stop" : "skip";
   const sourcePriority = sourcePriorityForVersion(root, unblock);
   const mode: UnblockMode = unblock.mode === "fixed" ? "fixed" : "auto";
-  const fixedSource: UnblockSource = isUnblockSource(unblock.fixedSource)
-    ? unblock.fixedSource
-    : DEFAULT_SETTINGS.unblock.fixedSource;
+  const rawFixedSource =
+    typeof unblock.fixedSource === "string"
+      ? unblock.fixedSource.trim().toLowerCase()
+      : "";
+  const fixedSource: UnblockSource =
+    incomingVersion < 5 && mode === "auto" && rawFixedSource === "pyncmd"
+      ? DEFAULT_SETTINGS.unblock.fixedSource
+      : isUnblockSource(rawFixedSource)
+        ? rawFixedSource
+        : DEFAULT_SETTINGS.unblock.fixedSource;
 
   return {
     version: SETTINGS_VERSION,
@@ -233,7 +260,10 @@ export function migrateAppSettings(value: unknown): AppSettings {
         DEFAULT_SETTINGS.updates.autoDownload,
       ),
       channel,
-      endpoint: nonEmptyText(updates.endpoint, DEFAULT_SETTINGS.updates.endpoint),
+      endpoint: nonEmptyText(
+        updates.endpoint,
+        DEFAULT_SETTINGS.updates.endpoint,
+      ),
       pubkey: nonEmptyText(updates.pubkey, DEFAULT_SETTINGS.updates.pubkey),
     },
     unblock: {
@@ -241,6 +271,14 @@ export function migrateAppSettings(value: unknown): AppSettings {
       highConfidenceOnly: bool(
         unblock.highConfidenceOnly,
         DEFAULT_SETTINGS.unblock.highConfidenceOnly,
+      ),
+      validateAudio: bool(
+        unblock.validateAudio,
+        DEFAULT_SETTINGS.unblock.validateAudio,
+      ),
+      autoBypassUnhealthy: bool(
+        unblock.autoBypassUnhealthy,
+        DEFAULT_SETTINGS.unblock.autoBypassUnhealthy,
       ),
       mode,
       fixedSource,
