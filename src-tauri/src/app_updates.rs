@@ -114,7 +114,7 @@ pub async fn download_update(
     let progress_app = app.clone();
     let finish_app = app.clone();
     let mut downloaded = 0_u64;
-    let bytes = update
+    let bytes = match update
         .download(
             move |chunk_length, content_length| {
                 downloaded = downloaded.saturating_add(chunk_length as u64);
@@ -139,7 +139,17 @@ pub async fn download_update(
             },
         )
         .await
-        .map_err(|error| format!("更新下载失败：{error}"))?;
+    {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let mut state = pending
+                .0
+                .lock()
+                .map_err(|_| "更新状态锁已损坏".to_string())?;
+            state.update = Some(update);
+            return Err(format!("更新下载失败：{error}"));
+        }
+    };
 
     let result = metadata(&update, true);
     let mut state = pending
@@ -172,9 +182,15 @@ pub async fn install_update(
         (update, bytes)
     };
 
-    update
-        .install(bytes)
-        .map_err(|error| format!("更新安装失败：{error}"))?;
+    if let Err(error) = update.install(&bytes) {
+        let mut state = pending
+            .0
+            .lock()
+            .map_err(|_| "更新状态锁已损坏".to_string())?;
+        state.update = Some(update);
+        state.bytes = Some(bytes);
+        return Err(format!("更新安装失败：{error}"));
+    }
 
     // On Windows install() launches the installer and exits the process. On
     // macOS/Linux execution continues and we relaunch into the new version.
