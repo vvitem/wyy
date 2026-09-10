@@ -233,9 +233,8 @@ fn media_cache_path(track: &Track) -> PathBuf {
 }
 
 fn minimum_cached_bytes(track: &Track) -> u64 {
-    MIN_CACHED_AUDIO_BYTES.max(
-        (track.duration_ms / 1_000).saturating_mul(MIN_BYTES_PER_EXPECTED_SECOND),
-    )
+    MIN_CACHED_AUDIO_BYTES
+        .max((track.duration_ms / 1_000).saturating_mul(MIN_BYTES_PER_EXPECTED_SECOND))
 }
 
 fn asset_url(path: &Path) -> String {
@@ -282,10 +281,7 @@ async fn prune_media_cache(dir: &Path) {
         ));
     }
     entries.sort_by_key(|(_, modified, _)| *modified);
-    let mut total_bytes = entries
-        .iter()
-        .map(|(_, _, bytes)| *bytes)
-        .sum::<u64>();
+    let mut total_bytes = entries.iter().map(|(_, _, bytes)| *bytes).sum::<u64>();
     let mut remaining = entries.len();
     for (path, _, bytes) in entries {
         if remaining <= MAX_CACHE_FILES && total_bytes <= MAX_CACHE_TOTAL_BYTES {
