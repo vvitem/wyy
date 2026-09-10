@@ -6,6 +6,7 @@ use std::{io::ErrorKind, time::Duration};
 use tokio::{process::Command, time::timeout};
 
 const YTDLP_TIMEOUT: Duration = Duration::from_secs(18);
+const YTDLP_PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 
 fn video_candidate_confidence(track: &Track, title: &str, uploader: &str) -> Option<f64> {
     let title_normalized = normalize(title);
@@ -34,7 +35,7 @@ fn video_candidate_confidence(track: &Track, title: &str, uploader: &str) -> Opt
 
 pub(crate) async fn available() -> bool {
     match timeout(
-        Duration::from_secs(3),
+        YTDLP_PROBE_TIMEOUT,
         Command::new("yt-dlp").arg("--version").output(),
     )
     .await
