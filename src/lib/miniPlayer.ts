@@ -26,6 +26,18 @@ export function isTauriRuntime() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+export async function syncMiniPlayerWindowSettings(
+  settings: AppSettings["miniPlayer"],
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const mini = await WebviewWindow.getByLabel(MINI_PLAYER_LABEL);
+  if (!mini) return;
+  await Promise.allSettled([
+    mini.setAlwaysOnTop(settings.alwaysOnTop),
+    mini.setSkipTaskbar(settings.skipTaskbar),
+  ]);
+}
+
 export async function openMiniPlayer(
   settings: AppSettings["miniPlayer"],
 ): Promise<void> {
