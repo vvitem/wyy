@@ -42,7 +42,8 @@ async fn resolve_bilivideo(
     }
 
     let stale_cache_hit = resolved.source == "Bilibili Video · 缓存";
-    match media_duration::validate_bilivideo_asset_duration(&resolved.url, track.duration_ms).await {
+    match media_duration::validate_bilivideo_asset_duration(&resolved.url, track.duration_ms).await
+    {
         Ok(actual_duration_ms) => {
             resolved.duration_ms = Some(actual_duration_ms);
             Ok(Some(resolved))
