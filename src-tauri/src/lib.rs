@@ -80,6 +80,7 @@ pub fn run() {
             commands::resolve_play_url,
             commands::set_unblock_config,
             commands::get_unblock_health,
+            commands::report_unblock_playback_failure,
             commands::get_qq_credential_status,
             commands::set_qq_music_cookie,
             commands::clear_qq_music_cookie,
