@@ -11,6 +11,8 @@ pub(crate) struct ResolvedSource {
     pub(crate) quality: String,
     pub(crate) confidence: Option<f64>,
     pub(crate) duration_ms: Option<u64>,
+    /// True when the adapter already validated and materialized the payload.
+    pub(crate) prevalidated: bool,
 }
 
 async fn with_budget<F>(
@@ -62,7 +64,7 @@ pub(crate) async fn resolve_source(
         "bilivideo" => {
             with_budget(
                 "BiliVideo",
-                Duration::from_secs(8),
+                Duration::from_secs(12),
                 bilivideo::resolve(http, track),
             )
             .await
