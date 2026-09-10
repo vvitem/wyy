@@ -87,10 +87,11 @@ fn track_duration_ms(moov: &[u8]) -> Option<u64> {
     let mut offset = 0;
     while let Some(view) = next_box(moov, offset) {
         if &view.kind == b"trak" {
-            let mdia = find_box(view.payload, b"mdia")?;
-            if let Some(mdhd) = find_box(mdia, b"mdhd") {
-                if let Some(duration_ms) = timescale_duration_ms(mdhd) {
-                    return Some(duration_ms);
+            if let Some(mdia) = find_box(view.payload, b"mdia") {
+                if let Some(mdhd) = find_box(mdia, b"mdhd") {
+                    if let Some(duration_ms) = timescale_duration_ms(mdhd) {
+                        return Some(duration_ms);
+                    }
                 }
             }
         }
@@ -249,14 +250,36 @@ mod tests {
         payload
     }
 
+    fn sidx_v0(timescale: u32, durations: &[u32]) -> Vec<u8> {
+        let mut payload = vec![0, 0, 0, 0];
+        payload.extend_from_slice(&1_u32.to_be_bytes());
+        payload.extend_from_slice(&timescale.to_be_bytes());
+        payload.extend_from_slice(&0_u32.to_be_bytes());
+        payload.extend_from_slice(&0_u32.to_be_bytes());
+        payload.extend_from_slice(&0_u16.to_be_bytes());
+        payload.extend_from_slice(&(durations.len() as u16).to_be_bytes());
+        for duration in durations {
+            payload.extend_from_slice(&1_000_u32.to_be_bytes());
+            payload.extend_from_slice(&duration.to_be_bytes());
+            payload.extend_from_slice(&0_u32.to_be_bytes());
+        }
+        payload
+    }
+
     #[test]
     fn parses_version_zero_timescale_duration() {
-        assert_eq!(timescale_duration_ms(&mdhd_v0(48_000, 9_600_000)), Some(200_000));
+        assert_eq!(
+            timescale_duration_ms(&mdhd_v0(48_000, 9_600_000)),
+            Some(200_000)
+        );
     }
 
     #[test]
     fn parses_version_one_timescale_duration() {
-        assert_eq!(timescale_duration_ms(&mdhd_v1(1_000, 200_250)), Some(200_250));
+        assert_eq!(
+            timescale_duration_ms(&mdhd_v1(1_000, 200_250)),
+            Some(200_250)
+        );
     }
 
     #[test]
@@ -266,6 +289,22 @@ mod tests {
         let trak = mp4_box(b"trak", mdia);
         let moov = mp4_box(b"moov", trak);
         assert_eq!(m4a_duration_ms(&moov), Some(200_000));
+    }
+
+    #[test]
+    fn skips_invalid_track_and_uses_later_audio_track() {
+        let invalid_trak = mp4_box(b"trak", Vec::new());
+        let mdhd = mp4_box(b"mdhd", mdhd_v0(1_000, 200_000));
+        let valid_trak = mp4_box(b"trak", mp4_box(b"mdia", mdhd));
+        let mut moov_payload = invalid_trak;
+        moov_payload.extend_from_slice(&valid_trak);
+        assert_eq!(m4a_duration_ms(&mp4_box(b"moov", moov_payload)), Some(200_000));
+    }
+
+    #[test]
+    fn reads_fragmented_duration_from_sidx() {
+        let sidx = mp4_box(b"sidx", sidx_v0(1_000, &[80_000, 120_000]));
+        assert_eq!(m4a_duration_ms(&sidx), Some(200_000));
     }
 
     #[test]
