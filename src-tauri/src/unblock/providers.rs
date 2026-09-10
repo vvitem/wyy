@@ -94,3 +94,20 @@ pub(crate) async fn resolve_source(
         _ => Ok(None),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::with_budget;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn provider_budget_cancels_slow_resolution() {
+        let result = with_budget("test", Duration::from_millis(5), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            Ok(None)
+        })
+        .await;
+
+        assert!(result.unwrap_err().contains("解析超时"));
+    }
+}
