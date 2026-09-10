@@ -238,7 +238,8 @@ fn minimum_cached_bytes(track: &Track) -> u64 {
 }
 
 fn asset_url(path: &Path) -> String {
-    let encoded = urlencoding::encode(path.to_string_lossy().as_ref());
+    let path_string = path.to_string_lossy();
+    let encoded = urlencoding::encode(path_string.as_ref());
     if cfg!(target_os = "windows") {
         format!("http://asset.localhost/{encoded}")
     } else {
