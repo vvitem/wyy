@@ -135,6 +135,7 @@ pub(crate) async fn resolve(track: &Track) -> Result<Option<ResolvedSource>, Str
         quality: "ytdlp".into(),
         confidence: Some(confidence),
         duration_ms,
+        prevalidated: false,
     }))
 }
 
