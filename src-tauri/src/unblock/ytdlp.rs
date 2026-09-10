@@ -87,7 +87,10 @@ pub(crate) async fn resolve(track: &Track) -> Result<Option<ResolvedSource>, Str
 
     let mut best: Option<(String, f64, Option<u64>)> = None;
     for item in candidates.into_iter().take(3) {
-        let title = item.get("title").and_then(Value::as_str).unwrap_or_default();
+        let title = item
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let uploader = item
             .get("artist")
             .or_else(|| item.get("uploader"))
@@ -160,6 +163,8 @@ mod tests {
             "Example Artist"
         )
         .is_some());
-        assert!(video_candidate_confidence(&track(), "Example Song cover", "Random Channel").is_none());
+        assert!(
+            video_candidate_confidence(&track(), "Example Song cover", "Random Channel").is_none()
+        );
     }
 }
