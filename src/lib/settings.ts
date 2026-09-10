@@ -1,10 +1,18 @@
-export const SETTINGS_VERSION = 5;
+export const SETTINGS_VERSION = 6;
 
 export type CloseBehavior = "tray" | "quit";
 export type UpdateChannel = "stable" | "beta";
 export type GrayFailureBehavior = "skip" | "stop";
 export type UnblockMode = "auto" | "fixed";
-export type UnblockSource = "bodian" | "kugou" | "pyncmd" | "kuwo" | "custom";
+export type UnblockSource =
+  | "bodian"
+  | "kugou"
+  | "qq"
+  | "ytdlp"
+  | "bilivideo"
+  | "pyncmd"
+  | "kuwo"
+  | "custom";
 
 const BUILD_UPDATE_ENDPOINT = (
   import.meta.env.VITE_WYYYY_UPDATE_ENDPOINT ?? ""
@@ -14,7 +22,7 @@ const BUILD_UPDATE_PUBKEY = (
 ).trim();
 
 export type AppSettings = {
-  version: 5;
+  version: 6;
   general: {
     trayEnabled: boolean;
     closeBehavior: CloseBehavior;
@@ -91,8 +99,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoBypassUnhealthy: true,
     mode: "auto",
     fixedSource: "bodian",
-    // Fast default lane. pyncmd and Kuwo are compatibility providers and stay opt-in.
-    sourcePriority: ["bodian", "kugou", "custom"],
+    // Fast lane first; QQ is skipped until bound. BiliVideo is the built-in
+    // slow fallback. yt-dlp/pyncmd/Kuwo are opt-in.
+    sourcePriority: ["bodian", "kugou", "qq", "bilivideo", "custom"],
     customResolverEndpoint: "",
     failureBehavior: "skip",
   },
@@ -123,6 +132,9 @@ function isUnblockSource(value: unknown): value is UnblockSource {
   return (
     value === "bodian" ||
     value === "kugou" ||
+    value === "qq" ||
+    value === "ytdlp" ||
+    value === "bilivideo" ||
     value === "pyncmd" ||
     value === "kuwo" ||
     value === "custom"
@@ -162,11 +174,17 @@ function sourcePriorityForVersion(
     return [...DEFAULT_SETTINGS.unblock.sourcePriority];
   }
 
-  // v4's automatic default put pyncmd first. v5 moves to the maintained
-  // Bodian + Kugou fast lane, while preserving any user-customized ordering.
   if (
     incomingVersion < 5 &&
     incoming.join(",") === "pyncmd,kugou,custom"
+  ) {
+    return [...DEFAULT_SETTINGS.unblock.sourcePriority];
+  }
+
+  // v5 introduced Bodian but did not yet expose login/slow-lane providers.
+  if (
+    incomingVersion < 6 &&
+    incoming.join(",") === "bodian,kugou,custom"
   ) {
     return [...DEFAULT_SETTINGS.unblock.sourcePriority];
   }
