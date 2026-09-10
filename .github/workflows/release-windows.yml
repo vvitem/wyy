@@ -17,6 +17,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      VITE_WYYYY_UPDATE_ENDPOINT: ${{ vars.WYYYY_UPDATE_ENDPOINT }}
+      VITE_WYYYY_UPDATE_PUBKEY: ${{ vars.WYYYY_UPDATE_PUBKEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
