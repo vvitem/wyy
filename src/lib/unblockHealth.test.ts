@@ -51,4 +51,15 @@ describe("gray source health presentation", () => {
       ),
     ).toBe("熔断 2s");
   });
+
+  it("shows an active background provider probe instead of healthy", () => {
+    const probing = health({
+      status: "probing",
+      lastError: "后台探针前：播放地址返回 503",
+    });
+    expect(providerHealthLabel(probing)).toBe("探测中");
+    expect(providerHealthDetail(probing)).toBe(
+      "正在用最近失败歌曲复检 · 最近：后台探针前：播放地址返回 503",
+    );
+  });
 });
