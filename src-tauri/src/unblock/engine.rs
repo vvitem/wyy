@@ -1,6 +1,7 @@
 use super::credentials::qq_credential_status;
 use super::providers::resolve_source;
 use super::validator::validate_audio_url;
+use super::ytdlp;
 use crate::api::{ApiError, NeteaseClient};
 use crate::models::{PlayUrl, PlayVia, Track, TrackPrivilege};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,7 @@ const HIT_TTL: Duration = Duration::from_secs(30 * 60);
 const MISS_TTL: Duration = Duration::from_secs(2 * 60);
 const PROVIDER_COOLDOWN: Duration = Duration::from_secs(10 * 60);
 const PROVIDER_FAILURE_THRESHOLD: u32 = 3;
+const YTDLP_AVAILABILITY_TTL: Duration = Duration::from_secs(30);
 const EWMA_ALPHA: f64 = 0.25;
 const SUPPORTED_SOURCES: &[&str] = &[
     "bodian",
@@ -183,6 +185,7 @@ pub struct UnblockRuntime {
     config: RwLock<UnblockConfig>,
     cache: Mutex<HashMap<String, CacheEntry>>,
     health: Mutex<HashMap<String, ProviderHealth>>,
+    ytdlp_availability: Mutex<Option<(Instant, bool)>>,
     pub(crate) http: reqwest::Client,
 }
 
@@ -198,6 +201,7 @@ impl Default for UnblockRuntime {
             config: RwLock::new(UnblockConfig::default()),
             cache: Mutex::new(HashMap::new()),
             health: Mutex::new(HashMap::new()),
+            ytdlp_availability: Mutex::new(None),
             http,
         }
     }
@@ -269,6 +273,27 @@ impl UnblockRuntime {
         ordered
     }
 
+    async fn ytdlp_available(&self) -> bool {
+        let now = Instant::now();
+        if let Some((checked_at, available)) = *self.ytdlp_availability.lock().await {
+            if now.duration_since(checked_at) < YTDLP_AVAILABILITY_TTL {
+                return available;
+            }
+        }
+
+        let available = ytdlp::available().await;
+        *self.ytdlp_availability.lock().await = Some((Instant::now(), available));
+        available
+    }
+
+    async fn source_available(&self, source: &str) -> bool {
+        match source {
+            "qq" => qq_credential_status().configured,
+            "ytdlp" => self.ytdlp_available().await,
+            _ => true,
+        }
+    }
+
     async fn provider_ready(&self, source: &str, bypass_unhealthy: bool) -> bool {
         if !bypass_unhealthy {
             return true;
@@ -325,6 +350,7 @@ impl UnblockRuntime {
 
     pub async fn health_snapshot(&self) -> Vec<ProviderHealthSnapshot> {
         let qq_configured = qq_credential_status().configured;
+        let ytdlp_available = self.ytdlp_available().await;
         let health = self.health.lock().await;
         let now = Instant::now();
         SUPPORTED_SOURCES
@@ -342,6 +368,8 @@ impl UnblockRuntime {
                     .unwrap_or(0);
                 let status = if *source == "qq" && !qq_configured {
                     "login-required"
+                } else if *source == "ytdlp" && !ytdlp_available {
+                    "unavailable"
                 } else if cooldown_remaining_ms > 0 {
                     "cooldown"
                 } else if errors > 0 && successes == 0 {
@@ -403,10 +431,6 @@ pub(crate) fn normalize_source_priority(sources: Vec<String>) -> Vec<String> {
     }
 }
 
-fn source_configured(source: &str) -> bool {
-    source != "qq" || qq_credential_status().configured
-}
-
 async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, String> {
     let config = runtime.config().await;
     if !config.enabled {
@@ -426,7 +450,7 @@ async fn fallback(runtime: &UnblockRuntime, track: &Track) -> Result<PlayUrl, St
     };
 
     for source in &sources {
-        if !source_configured(source) {
+        if !runtime.source_available(source).await {
             continue;
         }
         let should_bypass = config.mode == SourceMode::Auto && config.auto_bypass_unhealthy;
