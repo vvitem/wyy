@@ -253,7 +253,10 @@ impl UnblockRuntime {
             if lane_order != Ordering::Equal {
                 return lane_order;
             }
-            let left_score = health.get(left).map(ProviderHealth::auto_score).unwrap_or(0.5);
+            let left_score = health
+                .get(left)
+                .map(ProviderHealth::auto_score)
+                .unwrap_or(0.5);
             let right_score = health
                 .get(right)
                 .map(ProviderHealth::auto_score)
