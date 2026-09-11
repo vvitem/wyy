@@ -237,14 +237,10 @@ impl ProviderHealth {
     }
 
     fn auto_score(&self) -> f64 {
-        let confidence = self
-            .average_confidence
-            .unwrap_or(DEFAULT_CONFIDENCE_SCORE);
+        let confidence = self.average_confidence.unwrap_or(DEFAULT_CONFIDENCE_SCORE);
         let health = self.current_health_score();
         let speed = self.speed_score();
-        let quality = self
-            .average_quality_score
-            .unwrap_or(DEFAULT_QUALITY_SCORE);
+        let quality = self.average_quality_score.unwrap_or(DEFAULT_QUALITY_SCORE);
         let history = self.historical_success_score();
         (confidence * CONFIDENCE_WEIGHT
             + health * HEALTH_WEIGHT
@@ -637,13 +633,8 @@ impl UnblockRuntime {
                     "[wyyyy] health probe recovered source={source} track={}",
                     track.id
                 );
-                self.provider_probe_succeeded(
-                    &source,
-                    started.elapsed(),
-                    confidence,
-                    &quality,
-                )
-                .await;
+                self.provider_probe_succeeded(&source, started.elapsed(), confidence, &quality)
+                    .await;
             }
             Err(error) => {
                 eprintln!(
@@ -1006,7 +997,8 @@ mod tests {
 
     #[test]
     fn health_score_uses_requested_five_factor_weights() {
-        let total = CONFIDENCE_WEIGHT + HEALTH_WEIGHT + SPEED_WEIGHT + QUALITY_WEIGHT + HISTORY_WEIGHT;
+        let total =
+            CONFIDENCE_WEIGHT + HEALTH_WEIGHT + SPEED_WEIGHT + QUALITY_WEIGHT + HISTORY_WEIGHT;
         assert!((total - 1.0).abs() < f64::EPSILON);
 
         let strong = ProviderHealth {
