@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, SETTINGS_VERSION, migrateAppSettings } from "./settings";
 
-const V6_DEFAULT_SOURCES = ["bodian", "kugou", "qq", "bilivideo", "custom"];
+const V7_DEFAULT_SOURCES = [
+  "bodian",
+  "kugou",
+  "qq",
+  "bilivideo",
+  "pyncmd",
+  "custom",
+];
 
 describe("migrateAppSettings", () => {
   it("returns safe defaults for missing or malformed data", () => {
@@ -62,7 +69,7 @@ describe("migrateAppSettings", () => {
     expect(value.unblock.failureBehavior).toBe("stop");
   });
 
-  it("migrates the old official/custom default to the v6 smart lane", () => {
+  it("migrates the old official/custom default to the v7 smart lane", () => {
     const value = migrateAppSettings({
       version: 2,
       unblock: {
@@ -70,10 +77,10 @@ describe("migrateAppSettings", () => {
         sourcePriority: ["official", "custom"],
       },
     });
-    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
+    expect(value.unblock.sourcePriority).toEqual(V7_DEFAULT_SOURCES);
   });
 
-  it("migrates the v4 automatic defaults away from pyncmd", () => {
+  it("migrates the v4 automatic defaults to the v7 smart lane", () => {
     const value = migrateAppSettings({
       version: 4,
       unblock: {
@@ -84,10 +91,10 @@ describe("migrateAppSettings", () => {
       },
     });
     expect(value.unblock.fixedSource).toBe("bodian");
-    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
+    expect(value.unblock.sourcePriority).toEqual(V7_DEFAULT_SOURCES);
   });
 
-  it("migrates the v5 Bodian defaults to include login and built-in slow lanes", () => {
+  it("migrates the v5 Bodian defaults to include login and built-in fallbacks", () => {
     const value = migrateAppSettings({
       version: 5,
       unblock: {
@@ -97,7 +104,33 @@ describe("migrateAppSettings", () => {
         sourcePriority: ["bodian", "kugou", "custom"],
       },
     });
-    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
+    expect(value.unblock.sourcePriority).toEqual(V7_DEFAULT_SOURCES);
+  });
+
+  it("enables pyncmd when migrating an untouched v6 default", () => {
+    const value = migrateAppSettings({
+      version: 6,
+      unblock: {
+        enabled: true,
+        mode: "auto",
+        fixedSource: "bodian",
+        sourcePriority: ["bodian", "kugou", "qq", "bilivideo", "custom"],
+      },
+    });
+    expect(value.unblock.sourcePriority).toEqual(V7_DEFAULT_SOURCES);
+  });
+
+  it("preserves a customized v6 source list instead of forcing pyncmd", () => {
+    const value = migrateAppSettings({
+      version: 6,
+      unblock: {
+        enabled: true,
+        mode: "auto",
+        fixedSource: "bodian",
+        sourcePriority: ["bodian", "qq", "custom"],
+      },
+    });
+    expect(value.unblock.sourcePriority).toEqual(["bodian", "qq", "custom"]);
   });
 
   it("preserves an explicitly fixed compatibility source", () => {
@@ -129,7 +162,7 @@ describe("migrateAppSettings", () => {
     expect(value.unblock.failureBehavior).toBe("skip");
     expect(value.unblock.mode).toBe("auto");
     expect(value.unblock.fixedSource).toBe("bodian");
-    expect(value.unblock.sourcePriority).toEqual(V6_DEFAULT_SOURCES);
+    expect(value.unblock.sourcePriority).toEqual(V7_DEFAULT_SOURCES);
     expect(value.unblock.validateAudio).toBe(true);
     expect(value.unblock.autoBypassUnhealthy).toBe(true);
   });
