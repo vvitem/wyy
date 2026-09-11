@@ -1,11 +1,11 @@
 /* Radio Chatter — soft whisper chips; transform-only flight. */
 
 .fm-danmaku {
-  --fm-danmaku-chip-bg: color-mix(in srgb, var(--surface) 62%, transparent);
-  --fm-danmaku-chip-ink: color-mix(in srgb, var(--ink) 78%, transparent);
-  --fm-danmaku-chip-border: color-mix(in srgb, var(--ink) 8%, transparent);
-  --fm-danmaku-hot-border: color-mix(in srgb, var(--accent) 32%, transparent);
-  --fm-danmaku-hot-bg: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --fm-danmaku-chip-bg: color-mix(in srgb, var(--surface) 58%, transparent);
+  --fm-danmaku-chip-ink: color-mix(in srgb, var(--ink) 76%, transparent);
+  --fm-danmaku-chip-border: var(--border-subtle);
+  --fm-danmaku-hot-border: color-mix(in srgb, var(--accent) 30%, transparent);
+  --fm-danmaku-hot-bg: color-mix(in srgb, var(--accent) 9%, var(--surface));
 
   position: absolute;
   inset: 0;
@@ -25,21 +25,21 @@
   left: 0;
   z-index: 1;
   max-width: min(420px, 55vw);
-  padding: 6px 14px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border: 1px solid var(--fm-danmaku-chip-border);
   border-radius: var(--radius-pill);
   background: var(--fm-danmaku-chip-bg);
-  border: 1px solid var(--fm-danmaku-chip-border);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.18);
   color: var(--fm-danmaku-chip-ink);
   font-size: var(--text-sm);
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-ui);
+  letter-spacing: 0.005em;
   text-overflow: ellipsis;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+  white-space: nowrap;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
   will-change: transform, opacity;
   transform: translate3d(100vw, 0, 0) scale(0.94);
   opacity: 0;
@@ -47,13 +47,13 @@
 
 .fm-danmaku__chip.is-hot {
   z-index: 3;
-  background: var(--fm-danmaku-hot-bg);
   border-color: var(--fm-danmaku-hot-border);
-  color: color-mix(in srgb, var(--ink) 92%, var(--accent));
-  font-weight: 600;
+  background: var(--fm-danmaku-hot-bg);
   box-shadow:
-    0 6px 22px rgba(0, 0, 0, 0.32),
-    0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+    0 7px 24px rgba(0, 0, 0, 0.3),
+    0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
+  color: color-mix(in srgb, var(--ink) 94%, var(--accent));
+  font-weight: var(--weight-semibold);
 }
 
 .fm-danmaku__chip.is-flying {
@@ -72,10 +72,10 @@
     opacity: 0;
   }
   5% {
-    opacity: 0.78;
+    opacity: 0.76;
   }
   90% {
-    opacity: 0.72;
+    opacity: 0.7;
   }
   100% {
     transform: translate3d(calc(-100% - 48px), 0, 0) scale(0.94);
@@ -89,10 +89,10 @@
     opacity: 0;
   }
   4% {
-    opacity: 0.92;
+    opacity: 0.9;
   }
   92% {
-    opacity: 0.88;
+    opacity: 0.86;
   }
   100% {
     transform: translate3d(calc(-100% - 48px), 0, 0) scale(1);
