@@ -150,14 +150,26 @@
 }
 
 .settings-toggle {
+  position: relative;
+  display: inline-flex;
   flex-shrink: 0;
+  width: 40px;
+  height: 22px;
   cursor: pointer;
+  isolation: isolate;
 }
 
 .settings-toggle input {
   position: absolute;
-  opacity: 0;
-  pointer-events: none;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0.001;
+  cursor: inherit;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 .settings-toggle__track {
@@ -168,16 +180,18 @@
   padding: 2px;
   border-radius: 999px;
   background: var(--surface-3);
+  pointer-events: none;
   transition: background var(--dur-1);
 }
 
 .settings-toggle__thumb {
   width: 18px;
   height: 18px;
+  margin-left: 0;
   border-radius: 50%;
   background: var(--muted);
   transition:
-    transform var(--dur-1) var(--ease-out),
+    margin-left var(--dur-1) var(--ease-out),
     background var(--dur-1);
 }
 
@@ -186,12 +200,16 @@
 }
 
 .settings-toggle input:checked + .settings-toggle__track .settings-toggle__thumb {
-  transform: translateX(18px);
+  margin-left: 18px;
   background: #fff;
 }
 
 .settings-toggle.is-disabled {
   opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settings-toggle.is-disabled input {
   cursor: not-allowed;
 }
 
