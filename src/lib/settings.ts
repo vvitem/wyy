@@ -1,4 +1,4 @@
-export const SETTINGS_VERSION = 6;
+export const SETTINGS_VERSION = 7;
 
 export type CloseBehavior = "tray" | "quit";
 export type UpdateChannel = "stable" | "beta";
@@ -22,7 +22,7 @@ const BUILD_UPDATE_PUBKEY = (
 ).trim();
 
 export type AppSettings = {
-  version: 6;
+  version: 7;
   general: {
     trayEnabled: boolean;
     closeBehavior: CloseBehavior;
@@ -99,9 +99,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoBypassUnhealthy: true,
     mode: "auto",
     fixedSource: "bodian",
-    // Fast lane first; QQ is skipped until bound. BiliVideo is the built-in
-    // slow fallback. yt-dlp/pyncmd/Kuwo are opt-in.
-    sourcePriority: ["bodian", "kugou", "qq", "bilivideo", "custom"],
+    // Fast lane first; QQ is skipped until bound. BiliVideo and pyncmd are
+    // enabled fallbacks by default. yt-dlp/Kuwo remain opt-in.
+    sourcePriority: [
+      "bodian",
+      "kugou",
+      "qq",
+      "bilivideo",
+      "pyncmd",
+      "custom",
+    ],
     customResolverEndpoint: "",
     failureBehavior: "skip",
   },
@@ -185,6 +192,15 @@ function sourcePriorityForVersion(
   if (
     incomingVersion < 6 &&
     incoming.join(",") === "bodian,kugou,custom"
+  ) {
+    return [...DEFAULT_SETTINGS.unblock.sourcePriority];
+  }
+
+  // v6 made pyncmd opt-in. v7 enables it for users who are still on the
+  // untouched v6 default, while preserving every customized source list.
+  if (
+    incomingVersion < 7 &&
+    incoming.join(",") === "bodian,kugou,qq,bilivideo,custom"
   ) {
     return [...DEFAULT_SETTINGS.unblock.sourcePriority];
   }
