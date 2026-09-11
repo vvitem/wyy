@@ -4,9 +4,10 @@
   --surface: #121216;
   --surface-2: #1a1a21;
   --surface-3: #22222c;
+  --surface-raised: #282833;
   --ink: #f4f1ef;
-  --muted: #8e8994;
-  --faint: #5c5866;
+  --muted: #97919d;
+  --faint: #65606d;
   --accent: #ec4141;
   --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
   --accent-glow: color-mix(in srgb, var(--accent) 35%, transparent);
@@ -15,29 +16,51 @@
   --success: #5dce8f;
   --info: #6aa8ff;
 
-  --font-display: "Syne", system-ui, sans-serif;
-  --font-body: "Barlow", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* Latin display character + platform-native CJK metrics. */
+  --font-display: "Syne", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Barlow", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
 
+  /* Desktop-first optical scale: slightly denser than browser defaults. */
+  --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
-  --text-3xl: 2.25rem;
-  --lh-tight: 1.15;
-  --lh-body: 1.45;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.625rem;
+  --text-3xl: 2.125rem;
+  --lh-tight: 1.2;
+  --lh-ui: 1.35;
+  --lh-body: 1.55;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
 
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
+  --radius-xl: 20px;
   --radius-pill: 999px;
   /* Outer window chrome — soft corner transition when not maximized */
   --window-radius: 12px;
 
+  --border-subtle: color-mix(in srgb, var(--ink) 7%, transparent);
+  --border-strong: color-mix(in srgb, var(--ink) 12%, transparent);
+  --control-border: color-mix(in srgb, var(--ink) 10%, transparent);
+  --control-border-hover: color-mix(in srgb, var(--ink) 18%, transparent);
+  --control-border-focus: color-mix(in srgb, var(--accent) 68%, transparent);
+  --control-h-sm: 32px;
+  --control-h: 36px;
+  --control-h-lg: 40px;
+
   --shadow-bar: 0 -12px 40px rgba(0, 0, 0, 0.45);
   --shadow-drawer: -16px 0 48px rgba(0, 0, 0, 0.55);
+  --shadow-card: 0 12px 34px rgba(0, 0, 0, 0.18);
+  --shadow-popover: 0 18px 46px rgba(0, 0, 0, 0.42);
+  --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 
   --sidebar-w: 220px;
   --player-h: 78px;
