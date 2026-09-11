@@ -12,16 +12,17 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 36px;
+  margin-bottom: 32px;
   animation: home-rise var(--dur-3) var(--ease-out) both;
 }
 
 .home__eyebrow {
-  margin: 0 0 8px;
+  margin: 0 0 7px;
   color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.13em;
+  line-height: var(--lh-ui);
   text-transform: uppercase;
 }
 
@@ -29,20 +30,21 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-3xl);
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.035em;
   line-height: var(--lh-tight);
 }
 
 .home__lead {
-  margin: 10px 0 0;
-  max-width: 42ch;
+  margin: 9px 0 0;
+  max-width: 44ch;
   color: var(--muted);
   font-size: var(--text-sm);
+  line-height: var(--lh-body);
 }
 
 .home__section {
-  margin-bottom: 36px;
+  margin-bottom: 34px;
   animation: home-rise var(--dur-3) var(--ease-out) both;
   animation-delay: 60ms;
 }
@@ -51,41 +53,68 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 14px;
+  gap: 16px;
+  margin-bottom: 13px;
 }
 
 .home__section-head h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-lg);
-  letter-spacing: -0.02em;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.018em;
+  line-height: var(--lh-tight);
 }
 
 .home__section-head span {
   color: var(--faint);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  line-height: var(--lh-ui);
 }
 
 .home__tabs {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
   margin-bottom: 16px;
+  padding: 3px;
+  width: fit-content;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
 }
 
 .home__tabs button {
-  padding: 10px 16px;
+  min-height: var(--control-h-sm);
+  padding: 0 14px;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  background: transparent;
   color: var(--muted);
   font-size: var(--text-sm);
-  font-weight: 500;
-  min-height: 44px;
+  font-weight: var(--weight-medium);
+  transition:
+    color var(--dur-1),
+    background var(--dur-1),
+    border-color var(--dur-1);
+}
+
+.home__tabs button:hover:not(.is-active) {
+  color: var(--ink);
+  background: var(--surface-2);
 }
 
 .home__tabs button.is-active {
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
   background: var(--accent-soft);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+}
+
+.home__tabs button:focus-visible {
+  outline: none;
+  border-color: var(--control-border-focus);
+  box-shadow: var(--shadow-focus);
 }
 
 .home__skel-tracks {
@@ -93,9 +122,9 @@
   flex-direction: column;
   gap: 8px;
   padding: 6px;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
 }
 
 .home__skel-row {
@@ -143,7 +172,7 @@
 .home__skel-line {
   display: block;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
 }
 
@@ -165,7 +194,7 @@
 .playlist-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 12px 14px;
+  gap: 14px 16px;
 }
 
 .playlist-card {
@@ -180,9 +209,14 @@
   display: block;
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: var(--radius-md);
   overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   background: var(--surface-2);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  transition:
+    border-color var(--dur-1),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .playlist-card__cover img {
@@ -194,46 +228,67 @@
   transition: transform var(--dur-2) var(--ease-out);
 }
 
-.playlist-card:hover .playlist-card__cover img {
-  transform: translateY(-2px) scale(1.02);
+.playlist-card:hover .playlist-card__cover,
+.playlist-card:focus-within .playlist-card__cover {
+  border-color: var(--control-border-hover);
+  box-shadow: var(--shadow-card);
+}
+
+.playlist-card:hover .playlist-card__cover img,
+.playlist-card:focus-within .playlist-card__cover img {
+  transform: scale(1.018);
 }
 
 .playlist-card--btn {
+  border: none;
   background: none;
   padding: 0;
+  color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
-  color: inherit;
-  border: none;
-  font: inherit;
+}
+
+.playlist-card--btn:focus-visible {
+  outline: none;
+}
+
+.playlist-card--btn:focus-visible .playlist-card__cover {
+  border-color: var(--control-border-focus);
+  box-shadow: var(--shadow-focus), var(--shadow-card);
 }
 
 .playlist-card h3 {
   margin: 0;
+  color: var(--ink);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+  line-height: var(--lh-ui);
 }
 
 .playlist-card p {
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   color: var(--muted);
   font-size: var(--text-xs);
+  line-height: var(--lh-ui);
 }
 
 .track-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-  border-radius: var(--radius-lg);
   padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
 }
 
 .home__empty {
   margin: 0;
   padding: 28px;
   color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--lh-body);
   text-align: center;
 }
 
@@ -251,6 +306,7 @@
 @media (prefers-reduced-motion: reduce) {
   .home__hero,
   .home__section,
+  .playlist-card__cover,
   .playlist-card__cover img,
   .home__skel-row,
   .home__skel-cover,
