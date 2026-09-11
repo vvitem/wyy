@@ -169,11 +169,64 @@ html.is-window-fullscreen .add-tr-scrim {
   cursor: not-allowed;
 }
 
-.add-tr-row input {
-  accent-color: var(--accent);
+.add-tr-row input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: grid;
+  place-content: center;
   width: 16px;
   height: 16px;
   margin: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1),
+    background var(--dur-1),
+    box-shadow var(--dur-1);
+}
+
+.add-tr-row input[type="checkbox"]::before {
+  content: "";
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transform-origin: center;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.add-tr-row input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--control-border-hover);
+  background: var(--surface-3);
+}
+
+.add-tr-row input[type="checkbox"]:checked {
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+  background: var(--accent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.add-tr-row input[type="checkbox"]:checked::before {
+  transform: rotate(45deg) scale(1);
+}
+
+.add-tr-row input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.add-tr-row input[type="checkbox"]:checked:focus-visible {
+  box-shadow:
+    0 3px 10px color-mix(in srgb, var(--accent) 20%, transparent),
+    var(--shadow-focus);
+}
+
+.add-tr-row input[type="checkbox"]:disabled {
+  cursor: not-allowed;
 }
 
 .add-tr-row__cover {
