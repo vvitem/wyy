@@ -21,8 +21,8 @@ const UNBLOCK_SOURCES = [
   { id: "qq", label: "QQ 音乐", note: "登录增强 · 绑定后自动参与" },
   { id: "ytdlp", label: "yt-dlp / YouTube", note: "慢速兜底 · 需本机安装，默认关闭" },
   { id: "bilivideo", label: "Bilibili Video", note: "慢速兜底 · 严格过滤翻唱/现场/Remix" },
+  { id: "pyncmd", label: "pyncmd", note: "兼容 · 第三方聚合，默认开启" },
   { id: "custom", label: "自定义", note: "备用 · 你配置的 Resolver" },
-  { id: "pyncmd", label: "pyncmd", note: "兼容 · 第三方聚合，默认关闭" },
   { id: "kuwo", label: "酷我", note: "兼容 · 上游不稳定，默认关闭" },
 ] as const;
 
@@ -566,7 +566,7 @@ export function SettingsView({
           <div className="settings-row">
             <div>
               <strong>启用灰歌回退</strong>
-              <p>默认链路：波点 → 酷狗 → QQ（已绑定时）→ BiliVideo → Custom。</p>
+              <p>默认链路：波点 → 酷狗 → QQ（已绑定时）→ BiliVideo → pyncmd → Custom。</p>
             </div>
             <Toggle
               label="启用灰歌回退"
@@ -631,7 +631,7 @@ export function SettingsView({
                 })}
               </div>
               <p className="settings-source-warning">
-                yt-dlp 只有在本机已安装后才建议开启；pyncmd 属于第三方聚合兼容源；酷我仍可能返回 APP 提示音，二者默认关闭。
+                yt-dlp 只有在本机已安装后才建议开启；pyncmd 默认参与回退并继续受健康评分/熔断保护；酷我仍可能返回 APP 提示音，默认关闭。
               </p>
             </div>
           ) : (
