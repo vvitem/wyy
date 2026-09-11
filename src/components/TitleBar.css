@@ -5,9 +5,13 @@
   height: var(--titlebar-h);
   min-height: var(--titlebar-h);
   padding: 0 var(--titlebar-pad-x);
-  background: color-mix(in srgb, var(--bg) 96%, var(--surface));
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent);
-  /* Above Now Playing overlay so window drag / traffic lights stay usable */
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface) 76%, var(--bg)) 0%,
+      color-mix(in srgb, var(--bg) 97%, var(--surface)) 100%
+    );
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
   z-index: 100;
   user-select: none;
   app-region: no-drag;
@@ -22,7 +26,7 @@
   bottom: 0;
   height: 1px;
   background: var(--titlebar-needle);
-  opacity: 0.85;
+  opacity: 0.7;
   pointer-events: none;
   transition: background var(--dur-2) var(--ease-out), opacity var(--dur-2);
 }
@@ -30,7 +34,7 @@
 .titlebar.is-playing::after {
   background: var(--titlebar-needle-on);
   opacity: 1;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .titlebar--macos {
@@ -59,17 +63,18 @@
 .titlebar--windows .titlebar__drag,
 .titlebar--linux .titlebar__drag {
   justify-content: flex-start;
-  padding-left: 4px;
+  padding-left: 6px;
 }
 
 .titlebar__label {
   margin: 0;
-  max-width: 42ch;
-  font-family: var(--font-display);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--muted);
+  max-width: 46ch;
+  color: color-mix(in srgb, var(--muted) 90%, var(--ink) 10%);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-ui);
+  letter-spacing: 0.005em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -93,27 +98,29 @@
   justify-content: flex-end;
 }
 
-/* ── macOS traffic lights ── */
-
 .titlebar__light {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  flex-shrink: 0;
   position: relative;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
   padding: 0;
+  border-radius: 50%;
   line-height: 1;
-  transition: filter var(--dur-1), transform var(--dur-1);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.16);
+  transition: filter var(--dur-1), box-shadow var(--dur-1);
 }
 
 .titlebar__light:hover {
   filter: brightness(1.06);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.18),
+    0 0 0 2px color-mix(in srgb, white 5%, transparent);
 }
 
 .titlebar__light:active {
-  transform: scale(0.92);
+  filter: brightness(0.92);
 }
 
 .titlebar__light--close {
@@ -134,15 +141,13 @@
 .titlebar__light-icon {
   display: block;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   line-height: 1;
   opacity: 0;
-  transform: translateY(0.5px);
   transition: opacity var(--dur-1);
   pointer-events: none;
 }
 
-/* Show × − + whenever hovering the traffic-light cluster */
 .titlebar__controls--mac:hover .titlebar__light-icon,
 .titlebar__controls--mac:focus-within .titlebar__light-icon,
 .titlebar__light:hover .titlebar__light-icon,
@@ -150,32 +155,30 @@
   opacity: 1;
 }
 
-/* ── Windows / Linux buttons ── */
-
 .titlebar__winbtn {
-  width: 46px;
-  height: 100%;
   display: grid;
   place-items: center;
-  color: var(--muted);
+  width: 46px;
+  height: 100%;
+  color: color-mix(in srgb, var(--muted) 88%, var(--ink) 12%);
   transition: background var(--dur-1), color var(--dur-1);
 }
 
 .titlebar__winbtn:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
 }
 
 .titlebar__winbtn--close:hover {
-  background: var(--accent);
+  background: #c42b1c;
   color: #fff;
 }
 
 .titlebar__glyph {
+  position: relative;
   display: block;
   width: 10px;
   height: 10px;
-  position: relative;
 }
 
 .titlebar__glyph--min::before {
@@ -189,17 +192,17 @@
 }
 
 .titlebar__glyph--max {
-  border: 1px solid currentColor;
   box-sizing: border-box;
+  border: 1px solid currentColor;
 }
 
 .titlebar__glyph--restore {
   box-sizing: border-box;
-  border: 1px solid currentColor;
   width: 8px;
   height: 8px;
   margin-top: 2px;
   margin-left: -1px;
+  border: 1px solid currentColor;
   box-shadow: 2px -2px 0 -1px var(--bg), 2px -2px 0 0 currentColor;
 }
 
@@ -224,8 +227,8 @@
 
 .titlebar__winbtn:focus-visible,
 .titlebar__light:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 62%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
