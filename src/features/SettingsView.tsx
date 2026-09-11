@@ -49,18 +49,19 @@ function Toggle({
   label: string;
 }) {
   return (
-    <label className={`settings-toggle ${disabled ? "is-disabled" : ""}`}>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        aria-label={label}
-      />
+    <button
+      type="button"
+      className={`settings-toggle ${checked ? "is-checked" : ""} ${disabled ? "is-disabled" : ""}`}
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+    >
       <span className="settings-toggle__track" aria-hidden>
         <span className="settings-toggle__thumb" />
       </span>
-    </label>
+    </button>
   );
 }
 
