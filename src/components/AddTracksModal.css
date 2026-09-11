@@ -4,8 +4,8 @@
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.66);
+  backdrop-filter: blur(10px) saturate(0.9);
   border-radius: var(--window-radius);
   overflow: hidden;
 }
@@ -21,10 +21,17 @@ html.is-window-fullscreen .add-tr-scrim {
   display: flex;
   flex-direction: column;
   padding: 22px 22px 18px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-2) 56%, transparent),
+      var(--surface) 44%
+    );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 4%, transparent),
+    var(--shadow-popover);
 }
 
 .add-tr-modal__head {
@@ -37,11 +44,18 @@ html.is-window-fullscreen .add-tr-scrim {
 }
 
 .add-tr-modal__eyebrow {
-  margin: 0 0 4px;
-  color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  display: inline-flex;
+  align-items: center;
+  min-height: 21px;
+  margin: 0 0 6px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: color-mix(in srgb, var(--accent) 84%, white 16%);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -49,17 +63,28 @@ html.is-window-fullscreen .add-tr-scrim {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-xl);
-  letter-spacing: -0.02em;
+  font-weight: var(--weight-bold);
+  line-height: var(--lh-tight);
+  letter-spacing: -0.025em;
 }
 
 .add-tr-modal__close {
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
+  min-width: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
   background: var(--surface-2);
   color: var(--muted);
+  transition:
+    color var(--dur-1),
+    border-color var(--dur-1),
+    background var(--dur-1);
 }
 
 .add-tr-modal__close:hover {
+  border-color: var(--control-border-hover);
+  background: var(--surface-3);
   color: var(--ink);
 }
 
@@ -71,18 +96,30 @@ html.is-window-fullscreen .add-tr-scrim {
 }
 
 .add-tr-modal__tabs button {
-  min-height: 32px;
-  padding: 0 14px;
+  min-height: var(--control-h-sm);
+  padding: 0 13px;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-2) 88%, transparent);
   color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  transition:
+    border-color var(--dur-1),
+    background var(--dur-1),
+    color var(--dur-1);
+}
+
+.add-tr-modal__tabs button:hover:not(.is-active) {
+  border-color: var(--control-border-hover);
+  background: var(--surface-3);
+  color: var(--ink);
 }
 
 .add-tr-modal__tabs button.is-active {
-  background: color-mix(in srgb, var(--accent) 22%, var(--surface-2));
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
+  color: color-mix(in srgb, var(--accent) 82%, white 18%);
 }
 
 .add-tr-modal__search {
@@ -108,21 +145,27 @@ html.is-window-fullscreen .add-tr-scrim {
   gap: 10px;
   align-items: center;
   padding: 8px 10px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   cursor: pointer;
   color: inherit;
+  transition:
+    border-color var(--dur-1),
+    background var(--dur-1);
 }
 
 .add-tr-row:hover {
+  border-color: color-mix(in srgb, var(--ink) 6%, transparent);
   background: var(--surface-2);
 }
 
 .add-tr-row.is-selected {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
 }
 
 .add-tr-row.is-disabled {
-  opacity: 0.45;
+  opacity: 0.44;
   cursor: not-allowed;
 }
 
@@ -139,6 +182,7 @@ html.is-window-fullscreen .add-tr-scrim {
   border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--surface-2);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
 }
 
 .add-tr-row__cover--empty {
@@ -150,12 +194,13 @@ html.is-window-fullscreen .add-tr-scrim {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .add-tr-row__title {
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+  line-height: var(--lh-ui);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -164,6 +209,7 @@ html.is-window-fullscreen .add-tr-scrim {
 .add-tr-row__artists {
   color: var(--muted);
   font-size: var(--text-xs);
+  line-height: var(--lh-ui);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -173,7 +219,7 @@ html.is-window-fullscreen .add-tr-scrim {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 9px;
   margin-top: 14px;
   flex-shrink: 0;
 }
@@ -181,36 +227,60 @@ html.is-window-fullscreen .add-tr-scrim {
 .add-tr-modal__count {
   margin-right: auto;
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .add-tr-modal__btn {
-  min-height: 36px;
-  padding: 0 16px;
-  border-radius: var(--radius-pill);
+  min-height: var(--control-h);
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+  transition:
+    border-color var(--dur-1),
+    background var(--dur-1),
+    color var(--dur-1),
+    filter var(--dur-1),
+    box-shadow var(--dur-1);
 }
 
 .add-tr-modal__btn:disabled {
-  opacity: 0.45;
+  opacity: 0.44;
   cursor: not-allowed;
 }
 
 .add-tr-modal__btn--ghost {
+  border-color: var(--control-border);
   background: var(--surface-2);
   color: var(--muted);
 }
 
 .add-tr-modal__btn--ghost:hover:not(:disabled) {
+  border-color: var(--control-border-hover);
+  background: var(--surface-3);
   color: var(--ink);
 }
 
 .add-tr-modal__btn--primary {
-  background: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 92%, white 8%),
+    var(--accent)
+  );
   color: #fff;
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .add-tr-modal__btn--primary:hover:not(:disabled) {
   filter: brightness(1.06);
+}
+
+.add-tr-modal__btn:focus-visible,
+.add-tr-modal__close:focus-visible,
+.add-tr-modal__tabs button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
