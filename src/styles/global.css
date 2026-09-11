@@ -14,6 +14,10 @@ body,
   background: transparent;
 }
 
+html {
+  font-size: 16px;
+}
+
 #root {
   overflow: hidden;
   border-radius: var(--window-radius);
@@ -27,23 +31,55 @@ html.is-window-fullscreen #root {
 body {
   font-family: var(--font-body);
   font-size: var(--text-md);
+  font-weight: var(--weight-regular);
   line-height: var(--lh-body);
   color: var(--ink);
   background: transparent;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
   overflow: hidden;
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  letter-spacing: inherit;
 }
 
 button {
   cursor: pointer;
   border: none;
   background: none;
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--accent);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: color-mix(in srgb, var(--faint) 86%, transparent);
+  opacity: 1;
+}
+
+select option,
+select optgroup {
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-body);
 }
 
 a {
@@ -56,8 +92,13 @@ img {
   max-width: 100%;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  color: #fff;
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 88%, white 12%);
   outline-offset: 2px;
 }
 
