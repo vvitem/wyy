@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BrandSelect } from "../components/BrandSelect";
 import type { AppSettings } from "../lib/settings";
 import {
   bindQqMusicCookie,
@@ -24,6 +25,32 @@ const UNBLOCK_SOURCES = [
   { id: "pyncmd", label: "pyncmd", note: "兼容 · 第三方聚合，默认开启" },
   { id: "custom", label: "自定义", note: "备用 · 你配置的 Resolver" },
   { id: "kuwo", label: "酷我", note: "兼容 · 上游不稳定，默认关闭" },
+] as const;
+
+const CLOSE_BEHAVIOR_OPTIONS = [
+  { value: "tray", label: "最小化到托盘", description: "继续在后台播放" },
+  { value: "quit", label: "退出 WYYYY", description: "同时停止播放" },
+] as const;
+
+const UPDATE_CHANNEL_OPTIONS = [
+  { value: "stable", label: "Stable", description: "稳定版本" },
+  { value: "beta", label: "Beta", description: "提前体验新功能" },
+] as const;
+
+const UNBLOCK_MODE_OPTIONS = [
+  { value: "auto", label: "智能自动", description: "按健康评分动态选择" },
+  { value: "fixed", label: "指定音源", description: "只使用一个音源" },
+] as const;
+
+const UNBLOCK_SOURCE_OPTIONS = UNBLOCK_SOURCES.map((source) => ({
+  value: source.id,
+  label: source.label,
+  description: source.note,
+}));
+
+const FAILURE_BEHAVIOR_OPTIONS = [
+  { value: "skip", label: "自动跳过", description: "继续播放下一首" },
+  { value: "stop", label: "停止播放", description: "保留当前歌曲" },
 ] as const;
 
 interface Props {
@@ -292,21 +319,14 @@ export function SettingsView({
               <strong>关闭主窗口时</strong>
               <p>保留后台播放，或直接退出应用。</p>
             </div>
-            <select
-              className="settings-select"
+            <BrandSelect
+              className="settings-brand-select"
+              label="关闭主窗口行为"
               value={settings.general.closeBehavior}
+              options={CLOSE_BEHAVIOR_OPTIONS}
               disabled={!settings.general.trayEnabled}
-              onChange={(event) =>
-                updateGeneral({
-                  closeBehavior:
-                    event.target.value === "tray" ? "tray" : "quit",
-                })
-              }
-              aria-label="关闭主窗口行为"
-            >
-              <option value="tray">最小化到托盘</option>
-              <option value="quit">退出 WYYYY</option>
-            </select>
+              onChange={(closeBehavior) => updateGeneral({ closeBehavior })}
+            />
           </div>
 
           <div className="settings-row">
@@ -469,19 +489,13 @@ export function SettingsView({
               <strong>更新渠道</strong>
               <p>更新源可使用 {'{channel}'} 占位符。</p>
             </div>
-            <select
-              className="settings-select"
+            <BrandSelect
+              className="settings-brand-select"
+              label="更新渠道"
               value={settings.updates.channel}
-              onChange={(event) =>
-                updateUpdates({
-                  channel: event.target.value === "beta" ? "beta" : "stable",
-                })
-              }
-              aria-label="更新渠道"
-            >
-              <option value="stable">Stable</option>
-              <option value="beta">Beta</option>
-            </select>
+              options={UPDATE_CHANNEL_OPTIONS}
+              onChange={(channel) => updateUpdates({ channel })}
+            />
           </div>
           <div className="settings-fields">
             <label>
@@ -580,19 +594,13 @@ export function SettingsView({
               <strong>音源策略</strong>
               <p>智能自动会绕过熔断源；指定模式只使用你选中的一个源。</p>
             </div>
-            <select
-              className="settings-select"
+            <BrandSelect
+              className="settings-brand-select"
+              label="灰歌音源策略"
               value={settings.unblock.mode}
-              onChange={(event) =>
-                updateUnblock({
-                  mode: event.target.value === "fixed" ? "fixed" : "auto",
-                })
-              }
-              aria-label="灰歌音源策略"
-            >
-              <option value="auto">智能自动</option>
-              <option value="fixed">指定音源</option>
-            </select>
+              options={UNBLOCK_MODE_OPTIONS}
+              onChange={(mode) => updateUnblock({ mode })}
+            />
           </div>
 
           {settings.unblock.mode === "auto" ? (
@@ -641,23 +649,13 @@ export function SettingsView({
                 <strong>指定音源</strong>
                 <p>该源失败后不会切换其他源，按下方“回退失败时”策略处理。</p>
               </div>
-              <select
-                className="settings-select"
+              <BrandSelect
+                className="settings-brand-select"
+                label="指定灰歌音源"
                 value={settings.unblock.fixedSource}
-                onChange={(event) =>
-                  updateUnblock({
-                    fixedSource: event.target
-                      .value as AppSettings["unblock"]["fixedSource"],
-                  })
-                }
-                aria-label="指定灰歌音源"
-              >
-                {UNBLOCK_SOURCES.map((source) => (
-                  <option key={source.id} value={source.id}>
-                    {source.label}
-                  </option>
-                ))}
-              </select>
+                options={UNBLOCK_SOURCE_OPTIONS}
+                onChange={(fixedSource) => updateUnblock({ fixedSource })}
+              />
             </div>
           )}
 
@@ -749,20 +747,13 @@ export function SettingsView({
               <strong>回退失败时</strong>
               <p>自动跳过适合连续播放；停止则保留当前歌曲等待人工处理。</p>
             </div>
-            <select
-              className="settings-select"
+            <BrandSelect
+              className="settings-brand-select"
+              label="灰歌失败行为"
               value={settings.unblock.failureBehavior}
-              onChange={(event) =>
-                updateUnblock({
-                  failureBehavior:
-                    event.target.value === "stop" ? "stop" : "skip",
-                })
-              }
-              aria-label="灰歌失败行为"
-            >
-              <option value="skip">自动跳过</option>
-              <option value="stop">停止播放</option>
-            </select>
+              options={FAILURE_BEHAVIOR_OPTIONS}
+              onChange={(failureBehavior) => updateUnblock({ failureBehavior })}
+            />
           </div>
           <div className="settings-fields">
             <label>
