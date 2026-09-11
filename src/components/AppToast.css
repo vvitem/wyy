@@ -1,23 +1,36 @@
 .app-toast {
-  /* Top of the main content pane, horizontally centered in the right area */
   position: fixed;
   left: calc((100vw + var(--sidebar-w)) / 2);
-  top: calc(var(--titlebar-h) + 16px);
-  /* Above Now Playing (110) and drawers (125) so likes / errors are visible */
+  top: calc(var(--titlebar-h) + 14px);
   z-index: 200;
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
   max-width: min(420px, calc(100vw - var(--sidebar-w) - 48px));
-  padding: 10px 18px;
+  padding: 8px 15px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(16px);
+  background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
+  box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(18px) saturate(1.08);
   transform: translateX(-50%);
   animation: app-toast-in var(--dur-2) var(--ease-out);
   pointer-events: none;
 }
 
-/* Full-bleed now-playing: center across the window */
+.app-toast::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 25%;
+  bottom: 25%;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
 .shell.is-now-playing .app-toast {
   left: 50%;
   max-width: min(420px, calc(100vw - 48px));
@@ -25,9 +38,12 @@
 
 .app-toast__text {
   margin: 0;
+  min-width: 0;
   color: var(--ink);
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-ui);
+  letter-spacing: 0.005em;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -37,11 +53,11 @@
 @keyframes app-toast-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-8px);
+    transform: translateX(-50%) translateY(-7px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateX(-50%) translateY(0) scale(1);
   }
 }
 
