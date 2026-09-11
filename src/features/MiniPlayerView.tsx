@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   IconPause,
@@ -39,6 +39,9 @@ export function MiniPlayerView() {
   const [state, setState] = useState<MiniPlayerState>(EMPTY_STATE);
   const max = Math.max(1, state.durationMs || state.track?.durationMs || 1);
   const progress = Math.min(max, Math.max(0, state.positionMs));
+  const progressStyle = {
+    "--mini-progress": `${(progress / max) * 100}%`,
+  } as CSSProperties;
   const subtitle = useMemo(() => {
     if (!state.track) return "等待播放";
     const artists = state.track.artists.join(" / ");
@@ -172,6 +175,7 @@ export function MiniPlayerView() {
           max={max}
           step={250}
           value={progress}
+          style={progressStyle}
           aria-label="播放进度"
           onChange={(event) => void emitMiniPlayerSeek(Number(event.target.value))}
         />
