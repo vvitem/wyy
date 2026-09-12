@@ -4,8 +4,10 @@ import {
   reportUnblockPlaybackFailure,
 } from "./api";
 import { reportableMediaError } from "./mediaError";
-
-const MAX_UNBLOCK_RECOVERY_ATTEMPTS = 2;
+import {
+  canAttemptUnblockRecovery,
+  shouldApplyRecoveredSource,
+} from "./playbackRecovery";
 
 type UseAudioElementOptions = {
   volume: number;
@@ -54,20 +56,25 @@ export function useAudioElement({
       const detail = el.error?.message?.trim();
       const message = detail ? `${label}: ${detail}` : label;
 
-      if (recoveryAttempts >= MAX_UNBLOCK_RECOVERY_ATTEMPTS) {
+      if (!canAttemptUnblockRecovery(recoveryAttempts)) {
         void reportUnblockPlaybackFailure(sourceUrl, message).catch(() => undefined);
         return;
       }
 
       void recoverUnblockPlaybackFailure(sourceUrl, message)
         .then((recovered) => {
-          if (!recovered?.url || recovered.url === sourceUrl) return;
-          // The user may have changed tracks while Rust was resolving the next
-          // provider. Never let a stale recovery replace a newer source.
-          if (currentSource() !== sourceUrl) return;
+          if (
+            !shouldApplyRecoveredSource(
+              sourceUrl,
+              currentSource(),
+              recovered?.url,
+            )
+          ) {
+            return;
+          }
           recoveryAttempts += 1;
-          expectedRecoveryUrl = recovered.url;
-          el.src = recovered.url;
+          expectedRecoveryUrl = recovered!.url;
+          el.src = recovered!.url;
           el.load();
           void el.play().catch(() => undefined);
         })
