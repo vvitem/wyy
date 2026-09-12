@@ -44,13 +44,9 @@ pub async fn recover_unblock_playback_failure(
     url: String,
     error: String,
 ) -> Result<Option<PlayUrl>, String> {
-    if !state.unblock.report_playback_failure(&url, error).await {
-        return Ok(None);
-    }
-
-    // Clone under the player lock and release it before any network work. The
-    // frontend verifies that the failing URL is still current before applying
-    // this result, so a concurrent manual track change cannot be overwritten.
+    // Capture the player track before consuming the URL attribution. If the
+    // user advances while recovery is running, we must not return a URL for a
+    // stale track and let the frontend race it against the newer play request.
     let track = {
         let player = state.player.lock().await;
         player.queue.get(player.index).cloned()
@@ -59,9 +55,27 @@ pub async fn recover_unblock_playback_failure(
         return Ok(None);
     };
 
-    unblock::resolve_play_url(&state.client, &state.unblock, &track)
-        .await
-        .map(Some)
+    if !state.unblock.report_playback_failure(&url, error).await {
+        return Ok(None);
+    }
+
+    let recovered = unblock::resolve_play_url(&state.client, &state.unblock, &track).await?;
+
+    // Network resolution can take seconds. Re-check the authoritative player
+    // state before returning so a manual next/previous/play cannot be
+    // overwritten by an older recovery response.
+    let still_current = {
+        let player = state.player.lock().await;
+        player
+            .queue
+            .get(player.index)
+            .is_some_and(|current| current.id == track.id)
+    };
+    if !still_current {
+        return Ok(None);
+    }
+
+    Ok(Some(recovered))
 }
 
 #[tauri::command]
