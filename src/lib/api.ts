@@ -160,6 +160,14 @@ export async function reportUnblockPlaybackFailure(
   return call<boolean>("report_unblock_playback_failure", { url, error });
 }
 
+export async function recoverUnblockPlaybackFailure(
+  url: string,
+  error: string,
+): Promise<PlayUrl | null> {
+  if (!isTauri() || !url) return null;
+  return call<PlayUrl | null>("recover_unblock_playback_failure", { url, error });
+}
+
 export async function authStatus(): Promise<AuthStatus> {
   return callOrBrowserFallback("auth_status", undefined, {
     loggedIn: false,
