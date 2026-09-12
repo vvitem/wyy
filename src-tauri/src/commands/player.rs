@@ -39,6 +39,29 @@ pub async fn report_unblock_playback_failure(
 }
 
 #[tauri::command]
+pub async fn recover_unblock_playback_failure(
+    state: State<'_, Arc<AppState>>,
+    url: String,
+    error: String,
+) -> Result<Option<PlayUrl>, String> {
+    if !state.unblock.report_playback_failure(&url, error).await {
+        return Ok(None);
+    }
+
+    // Clone under the player lock and release it before any network work. The
+    // frontend verifies that the failing URL is still current before applying
+    // this result, so a concurrent manual track change cannot be overwritten.
+    let track = state.player.lock().await.current.clone();
+    let Some(track) = track else {
+        return Ok(None);
+    };
+
+    unblock::resolve_play_url(&state.client, &state.unblock, &track)
+        .await
+        .map(Some)
+}
+
+#[tauri::command]
 pub async fn get_qq_credential_status() -> Result<QqCredentialStatus, String> {
     Ok(unblock::qq_credential_status())
 }
