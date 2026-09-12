@@ -9,6 +9,8 @@ import {
   authLogout,
   getHomeFeed,
   getSongsDetail,
+  recoverUnblockPlaybackFailure,
+  reportUnblockPlaybackFailure,
   searchSongs,
 } from "./api";
 
@@ -66,5 +68,58 @@ describe("api bridge semantics", () => {
 
     await expect(getSongsDetail([])).resolves.toEqual([]);
     expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("short-circuits gray playback failure reporting outside Tauri", async () => {
+    await expect(
+      reportUnblockPlaybackFailure(
+        "https://audio.example/fail.mp3",
+        "MEDIA_ERR_NETWORK",
+      ),
+    ).resolves.toBe(false);
+    await expect(
+      recoverUnblockPlaybackFailure(
+        "https://audio.example/fail.mp3",
+        "MEDIA_ERR_NETWORK",
+      ),
+    ).resolves.toBeNull();
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the recovery command and preserves a backend no-match result", async () => {
+    setTauriMode();
+    invokeMock.mockResolvedValueOnce(null);
+
+    await expect(
+      recoverUnblockPlaybackFailure(
+        "https://audio.example/unattributed.mp3",
+        "MEDIA_ERR_DECODE",
+      ),
+    ).resolves.toBeNull();
+    expect(invokeMock).toHaveBeenCalledWith(
+      "recover_unblock_playback_failure",
+      {
+        url: "https://audio.example/unattributed.mp3",
+        error: "MEDIA_ERR_DECODE",
+      },
+    );
+  });
+
+  it("returns the recovered gray source from Tauri unchanged", async () => {
+    setTauriMode();
+    const recovered = {
+      url: "https://audio.example/recovered.mp3",
+      quality: "kugou-320",
+      via: "unblock" as const,
+      message: null,
+    };
+    invokeMock.mockResolvedValueOnce(recovered);
+
+    await expect(
+      recoverUnblockPlaybackFailure(
+        "https://audio.example/fail.mp3",
+        "MEDIA_ERR_NETWORK",
+      ),
+    ).resolves.toEqual(recovered);
   });
 });
