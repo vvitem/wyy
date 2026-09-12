@@ -969,14 +969,7 @@ mod tests {
     fn default_provider_order_includes_pyncmd_fallback() {
         assert_eq!(
             default_sources(),
-            vec![
-                "bodian",
-                "kugou",
-                "qq",
-                "bilivideo",
-                "pyncmd",
-                "custom"
-            ]
+            vec!["bodian", "kugou", "qq", "bilivideo", "pyncmd", "custom"]
         );
     }
 
