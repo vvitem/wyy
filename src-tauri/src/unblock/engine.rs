@@ -94,13 +94,14 @@ fn default_true() -> bool {
 
 pub(crate) fn default_sources() -> Vec<String> {
     // Fast lane first; QQ is effectively skipped until credentials exist.
-    // BiliVideo is the built-in slow fallback. yt-dlp stays opt-in because it
-    // requires an external binary. pyncmd and Kuwo remain compatibility-only.
+    // BiliVideo and pyncmd are enabled fallbacks by default. yt-dlp stays
+    // opt-in because it requires an external binary, and Kuwo stays opt-in.
     vec![
         "bodian".into(),
         "kugou".into(),
         "qq".into(),
         "bilivideo".into(),
+        "pyncmd".into(),
         "custom".into(),
     ]
 }
@@ -965,19 +966,27 @@ mod tests {
     }
 
     #[test]
-    fn default_provider_order_has_fast_then_builtin_slow_lane() {
+    fn default_provider_order_includes_pyncmd_fallback() {
         assert_eq!(
             default_sources(),
-            vec!["bodian", "kugou", "qq", "bilivideo", "custom"]
+            vec![
+                "bodian",
+                "kugou",
+                "qq",
+                "bilivideo",
+                "pyncmd",
+                "custom"
+            ]
         );
     }
 
     #[test]
-    fn compatibility_and_external_binary_sources_are_opt_in() {
+    fn external_binary_and_kuwo_sources_are_opt_in() {
         let config = UnblockConfig::default();
         assert_eq!(config.mode, SourceMode::Auto);
         assert_eq!(config.fixed_source, "bodian");
-        for source in ["pyncmd", "kuwo", "ytdlp"] {
+        assert!(config.source_priority.iter().any(|item| item == "pyncmd"));
+        for source in ["kuwo", "ytdlp"] {
             assert!(!config.source_priority.iter().any(|item| item == source));
         }
     }
