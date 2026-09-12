@@ -51,7 +51,10 @@ pub async fn recover_unblock_playback_failure(
     // Clone under the player lock and release it before any network work. The
     // frontend verifies that the failing URL is still current before applying
     // this result, so a concurrent manual track change cannot be overwritten.
-    let track = state.player.lock().await.current.clone();
+    let track = {
+        let player = state.player.lock().await;
+        player.queue.get(player.index).cloned()
+    };
     let Some(track) = track else {
         return Ok(None);
     };
