@@ -22,7 +22,6 @@
         "resizable": true,
         "decorations": false,
         "transparent": true,
-        "noRedirectionBitmap": true,
         "shadow": false,
         "backgroundColor": "#00000000"
       }
