@@ -111,7 +111,7 @@ export function CommentsDrawer({ open, track, onClose }: Props) {
       <div
         className={`comments-scrim ${open ? "is-open" : ""}`}
         onClick={onClose}
-        aria-hidden={!open}
+        aria-hidden="true"
       />
       <aside
         className={`comments-drawer ${open ? "is-open" : ""}`}
@@ -119,16 +119,36 @@ export function CommentsDrawer({ open, track, onClose }: Props) {
         aria-label="歌曲评论"
       >
         <header className="comments-drawer__head">
-          <div>
+          <div className="comments-drawer__heading">
             <h2>评论</h2>
-            <p>
+            <p title={track?.name}>
               {track
                 ? `${track.name}${page ? ` · ${page.total} 条` : ""}`
                 : "选择一首正在播放的歌"}
             </p>
           </div>
-          <button type="button" className="comments-drawer__close" onClick={onClose}>
-            关闭
+          <button
+            type="button"
+            className="comments-drawer__close"
+            onClick={onClose}
+            aria-label="关闭评论"
+            tabIndex={open ? 0 : -1}
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M6.5 6.5l11 11m0-11-11 11"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </header>
 
@@ -185,6 +205,7 @@ export function CommentsDrawer({ open, track, onClose }: Props) {
               className="comments-drawer__more"
               disabled={loadingMore}
               onClick={() => void loadMore()}
+              tabIndex={open ? 0 : -1}
             >
               {loadingMore ? "加载中…" : "加载更多"}
             </button>
