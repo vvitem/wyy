@@ -4,6 +4,8 @@ import { TrackRow } from "../components/TrackRow";
 import { sizedCoverUrl } from "../lib/coverUrl";
 import "./PlaylistDetailView.css";
 
+const PLAYLIST_DETAIL_BACK_EVENT = "wyyyy:playlist-detail-back";
+
 interface Props {
   title: string;
   coverUrl?: string;
@@ -61,9 +63,14 @@ export function PlaylistDetailView({
     }
   };
 
+  const handleBack = () => {
+    window.dispatchEvent(new Event(PLAYLIST_DETAIL_BACK_EVENT));
+    onBack();
+  };
+
   return (
     <div className="plist">
-      <button type="button" className="plist__back" onClick={onBack}>
+      <button type="button" className="plist__back" onClick={handleBack}>
         ← 返回
       </button>
       <header className="plist__hero">
@@ -75,7 +82,7 @@ export function PlaylistDetailView({
             width={140}
             height={140}
             decoding="async"
-                      referrerPolicy="no-referrer"
+            referrerPolicy="no-referrer"
           />
         ) : (
           <div className="plist__cover plist__cover--empty" />
