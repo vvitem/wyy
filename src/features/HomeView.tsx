@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 import type { HomeFeed, PlaylistCard, Track } from "../lib/types";
 import { TrackRow } from "../components/TrackRow";
 import { SearchField } from "../components/SearchField";
@@ -16,6 +22,7 @@ type HomeSearchSession = {
   songHits: Track[] | null;
   playlistHits: PlaylistCard[] | null;
   searchError: string | null;
+  scrollTop: number;
 };
 
 const homeSearchSession: HomeSearchSession = {
@@ -25,6 +32,7 @@ const homeSearchSession: HomeSearchSession = {
   songHits: null,
   playlistHits: null,
   searchError: null,
+  scrollTop: 0,
 };
 
 interface Props {
@@ -90,6 +98,9 @@ export function HomeView({
   onToggleLike,
   onLogin,
 }: Props) {
+  const homeRef = useRef<HTMLDivElement>(null);
+  const songTabRef = useRef<HTMLButtonElement>(null);
+  const playlistTabRef = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState(() => homeSearchSession.draft);
   const [committed, setCommitted] = useState(() => homeSearchSession.committed);
   const [searchGen, setSearchGen] = useState(0);
@@ -107,6 +118,20 @@ export function HomeView({
       homeSearchSession.songHits !== null &&
       homeSearchSession.playlistHits !== null,
   );
+
+  useEffect(() => {
+    const scroller = homeRef.current?.closest(".shell__content") as HTMLElement | null;
+    if (!scroller) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      scroller.scrollTop = homeSearchSession.scrollTop;
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      homeSearchSession.scrollTop = scroller.scrollTop;
+    };
+  }, []);
 
   useEffect(() => {
     const q = committed.trim();
@@ -174,22 +199,56 @@ export function HomeView({
     searchTab === "songs" ? `${activeCount} 首` : `${activeCount} 个`;
   const keyword = committed.trim();
 
+  const resetScroll = () => {
+    homeSearchSession.scrollTop = 0;
+    const scroller = homeRef.current?.closest(".shell__content") as HTMLElement | null;
+    scroller?.scrollTo({ top: 0, behavior: "auto" });
+  };
+
   const submitSearch = (raw: string) => {
     const q = raw.trim();
     if (!q) {
+      setDraft("");
       setCommitted("");
+      resetScroll();
       return;
     }
+    setDraft(q);
     setSearching(true);
     setSearchError(null);
     setSongHits(null);
     setPlaylistHits(null);
     setCommitted(q);
     setSearchGen((n) => n + 1);
+    resetScroll();
+  };
+
+  const selectSearchTab = (next: SearchTab, focus = false) => {
+    setSearchTab(next);
+    if (!focus) return;
+    window.requestAnimationFrame(() => {
+      (next === "songs" ? songTabRef : playlistTabRef).current?.focus();
+    });
+  };
+
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    let next: SearchTab | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      next = searchTab === "songs" ? "playlists" : "songs";
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      next = searchTab === "songs" ? "playlists" : "songs";
+    } else if (event.key === "Home") {
+      next = "songs";
+    } else if (event.key === "End") {
+      next = "playlists";
+    }
+    if (!next) return;
+    event.preventDefault();
+    selectSearchTab(next, true);
   };
 
   return (
-    <div className="home">
+    <div ref={homeRef} className="home">
       <header className="home__hero">
         <div>
           <p className="home__eyebrow">今日 · Discover</p>
@@ -204,7 +263,10 @@ export function HomeView({
           value={draft}
           onChange={(v) => {
             setDraft(v);
-            if (!v.trim()) setCommitted("");
+            if (!v.trim()) {
+              setCommitted("");
+              resetScroll();
+            }
           }}
           onSubmit={submitSearch}
           placeholder="搜索歌曲、歌手、歌单，回车查询"
@@ -214,111 +276,85 @@ export function HomeView({
       {searchingMode ? (
         <section className="home__section" aria-label="搜索结果">
           <div className="home__section-head">
-            <h2>搜索 · {keyword}</h2>
-            <span>{searching ? "搜索中…" : searchError ? "搜索失败" : countLabel}</span>
+            <h2 title={keyword}>搜索 · {keyword}</h2>
+            <span aria-live="polite">
+              {searching ? "搜索中…" : searchError ? "搜索失败" : countLabel}
+            </span>
           </div>
 
           <div className="home__tabs" role="tablist" aria-label="搜索分类">
             <button
+              ref={songTabRef}
               type="button"
               role="tab"
               aria-selected={searchTab === "songs"}
+              tabIndex={searchTab === "songs" ? 0 : -1}
               className={searchTab === "songs" ? "is-active" : undefined}
-              onClick={() => setSearchTab("songs")}
+              onClick={() => selectSearchTab("songs")}
+              onKeyDown={onTabKeyDown}
             >
               歌曲{!searching && !searchError && songHits ? ` · ${songCount}` : ""}
             </button>
             <button
+              ref={playlistTabRef}
               type="button"
               role="tab"
               aria-selected={searchTab === "playlists"}
+              tabIndex={searchTab === "playlists" ? 0 : -1}
               className={searchTab === "playlists" ? "is-active" : undefined}
-              onClick={() => setSearchTab("playlists")}
+              onClick={() => selectSearchTab("playlists")}
+              onKeyDown={onTabKeyDown}
             >
               歌单{!searching && !searchError && playlistHits ? ` · ${playlistCount}` : ""}
             </button>
           </div>
 
-          {searching ? (
-            <SearchSkeleton mode={searchTab} />
-          ) : searchError ? (
-            <EmptyState
-              title="搜索失败"
-              body={searchError}
-              actionLabel="重试"
-              onAction={() => setSearchGen((n) => n + 1)}
-            />
-          ) : searchTab === "songs" ? (
-            songCount === 0 ? (
+          <div className="home__results" role="tabpanel" tabIndex={-1}>
+            {searching ? (
+              <SearchSkeleton mode={searchTab} />
+            ) : searchError ? (
               <EmptyState
-                title={`没有找到「${keyword}」相关歌曲`}
-                body="换个歌名或歌手试试，或切到歌单看看。"
+                title="搜索失败"
+                body={searchError}
+                actionLabel="重试"
+                onAction={() => setSearchGen((n) => n + 1)}
+              />
+            ) : searchTab === "songs" ? (
+              songCount === 0 ? (
+                <EmptyState
+                  title={`没有找到「${keyword}」相关歌曲`}
+                  body="换个歌名或歌手试试，或切到歌单看看。"
+                />
+              ) : (
+                <div className="track-list" role="list">
+                  {(songHits ?? []).map((track, i) => (
+                    <TrackRow
+                      key={track.id}
+                      track={track}
+                      index={i}
+                      active={track.id === activeId}
+                      liked={likedIds.has(track.id)}
+                      canLike={loggedIn}
+                      onPlay={(t) => onPlay(t, songHits ?? [t])}
+                      onToggleLike={onToggleLike}
+                    />
+                  ))}
+                </div>
+              )
+            ) : playlistCount === 0 ? (
+              <EmptyState
+                title={`没有找到「${keyword}」相关歌单`}
+                body="换个关键词试试，或切到歌曲看看。"
               />
             ) : (
-              <div className="track-list" role="list">
-                {(songHits ?? []).map((track, i) => (
-                  <TrackRow
-                    key={track.id}
-                    track={track}
-                    index={i}
-                    active={track.id === activeId}
-                    liked={likedIds.has(track.id)}
-                    canLike={loggedIn}
-                    onPlay={(t) => onPlay(t, songHits ?? [t])}
-                    onToggleLike={onToggleLike}
-                  />
-                ))}
-              </div>
-            )
-          ) : playlistCount === 0 ? (
-            <EmptyState
-              title={`没有找到「${keyword}」相关歌单`}
-              body="换个关键词试试，或切到歌曲看看。"
-            />
-          ) : (
-            <div className="playlist-grid">
-              {(playlistHits ?? []).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="playlist-card playlist-card--btn"
-                  onClick={() => onOpenPlaylist(p)}
-                >
-                  <span className="playlist-card__cover">
-                    <img
-                      src={sizedCoverUrl(p.coverUrl, 160)}
-                      alt=""
-                      width={160}
-                      height={160}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                    />
-                  </span>
-                  <div>
-                    <h3>{p.name}</h3>
-                    <p>{p.trackCount} 首</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      ) : (
-        <>
-          <section className="home__section" aria-label="精选歌单">
-            <div className="home__section-head">
-              <h2>精选歌单</h2>
-              <span>{loading ? "加载中…" : `${playlists.length} 个`}</span>
-            </div>
-            {playlists.length > 0 ? (
               <div className="playlist-grid">
-                {playlists.map((p) => (
+                {(playlistHits ?? []).map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     className="playlist-card playlist-card--btn"
                     onClick={() => onOpenPlaylist(p)}
+                    title={p.name}
                   >
                     <span className="playlist-card__cover">
                       <img
@@ -338,22 +374,58 @@ export function HomeView({
                   </button>
                 ))}
               </div>
-            ) : (
-              !loading && (
-                <EmptyState
-                  title="暂无推荐歌单"
-                  body={
-                    loggedIn
-                      ? "登录后仍为空时，可稍后再试或使用搜索。"
-                      : "公开歌单暂时拉不到，可先用顶部搜索，或登录后再试。"
-                  }
-                  actionLabel={loggedIn ? undefined : "扫码登录"}
-                  onAction={loggedIn ? undefined : onLogin}
-                />
-              )
             )}
-          </section>
-        </>
+          </div>
+        </section>
+      ) : (
+        <section className="home__section" aria-label="精选歌单">
+          <div className="home__section-head">
+            <h2>精选歌单</h2>
+            <span>{loading ? "加载中…" : `${playlists.length} 个`}</span>
+          </div>
+          {playlists.length > 0 ? (
+            <div className="playlist-grid">
+              {playlists.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="playlist-card playlist-card--btn"
+                  onClick={() => onOpenPlaylist(p)}
+                  title={p.name}
+                >
+                  <span className="playlist-card__cover">
+                    <img
+                      src={sizedCoverUrl(p.coverUrl, 160)}
+                      alt=""
+                      width={160}
+                      height={160}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                    />
+                  </span>
+                  <div>
+                    <h3>{p.name}</h3>
+                    <p>{p.trackCount} 首</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            !loading && (
+              <EmptyState
+                title="暂无推荐歌单"
+                body={
+                  loggedIn
+                    ? "登录后仍为空时，可稍后再试或使用搜索。"
+                    : "公开歌单暂时拉不到，可先用顶部搜索，或登录后再试。"
+                }
+                actionLabel={loggedIn ? undefined : "扫码登录"}
+                onAction={loggedIn ? undefined : onLogin}
+              />
+            )
+          )}
+        </section>
       )}
     </div>
   );
