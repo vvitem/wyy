@@ -88,6 +88,48 @@ export function CommentsDrawer({ open, track, onClose }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const sidebar = document.querySelector(".sidebar");
+    const accountDock = document.querySelector(".account-dock");
+    const shell = document.querySelector(".shell");
+    const observer = new MutationObserver((mutations) => {
+      const navigationChanged = mutations.some((mutation) => {
+        if (mutation.type !== "attributes") return false;
+        const target = mutation.target as HTMLElement;
+        if (target === shell && mutation.attributeName === "class") return true;
+        return target.matches(
+          ".sidebar__link, .sidebar__playlist-row, .account-dock__settings",
+        );
+      });
+      if (navigationChanged) onClose();
+    });
+
+    if (sidebar) {
+      observer.observe(sidebar, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "aria-current"],
+      });
+    }
+    if (accountDock) {
+      observer.observe(accountDock, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "aria-pressed"],
+      });
+    }
+    if (shell) {
+      observer.observe(shell, {
+        attributes: true,
+        attributeFilter: ["class"],
+      });
+    }
+
+    return () => observer.disconnect();
+  }, [open, onClose]);
+
   const loadMore = async () => {
     if (!track || !page?.hasMore || loadingMore) return;
     setLoadingMore(true);
