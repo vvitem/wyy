@@ -102,17 +102,25 @@
   justify-content: center;
   width: 26px;
   height: 26px;
+  border: 1px solid transparent;
   border-radius: 8px;
   color: var(--muted);
   transition:
     color var(--dur-1),
     background var(--dur-1),
-    box-shadow var(--dur-1);
+    border-color var(--dur-1),
+    box-shadow var(--dur-1),
+    transform var(--dur-1) var(--ease-out);
 }
 
 .sidebar__section-add:hover {
   color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 5%, transparent);
   background: var(--surface-2);
+}
+
+.sidebar__section-add:active {
+  transform: scale(0.9);
 }
 
 .sidebar__section-add:focus-visible {
@@ -127,6 +135,7 @@
   flex: 1;
   min-height: 0;
   padding-bottom: 4px;
+  overscroll-behavior: contain;
 }
 
 .sidebar__playlist-empty {
@@ -151,13 +160,25 @@
   transition:
     border-color var(--dur-1),
     background var(--dur-1) var(--ease-out),
-    color var(--dur-1);
+    color var(--dur-1),
+    transform var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1);
 }
 
 .sidebar__playlist-row:hover {
   border-color: color-mix(in srgb, var(--ink) 4%, transparent);
   color: var(--ink);
   background: color-mix(in srgb, var(--surface-2) 62%, transparent);
+}
+
+.sidebar__playlist-row:active {
+  transform: scale(0.99);
+}
+
+.sidebar__playlist-row:focus-visible {
+  outline: none;
+  border-color: var(--control-border-focus);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .sidebar__playlist-row.is-active {
@@ -198,7 +219,7 @@
 
 .sidebar__ctx {
   position: fixed;
-  z-index: 40;
+  z-index: 140;
   min-width: 132px;
   padding: 5px;
   border: 1px solid var(--border-strong);
@@ -207,6 +228,7 @@
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, white 4%, transparent),
     var(--shadow-popover);
+  animation: sidebar-pop-in var(--dur-2) var(--ease-out) both;
 }
 
 .sidebar__ctx-item {
@@ -214,17 +236,27 @@
   width: 100%;
   min-height: var(--control-h-sm);
   padding: 7px 10px;
+  border: 1px solid transparent;
   border-radius: 8px;
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-align: left;
-  transition: background var(--dur-1), color var(--dur-1);
+  transition:
+    background var(--dur-1),
+    color var(--dur-1),
+    border-color var(--dur-1);
 }
 
 .sidebar__ctx-item:hover {
   background: var(--surface-raised);
   color: var(--ink);
+}
+
+.sidebar__ctx-item:focus-visible {
+  outline: none;
+  border-color: var(--control-border-focus);
+  box-shadow: var(--shadow-focus);
 }
 
 .sidebar__link {
@@ -244,13 +276,25 @@
   transition:
     border-color var(--dur-1),
     background var(--dur-1) var(--ease-out),
-    color var(--dur-1);
+    color var(--dur-1),
+    transform var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1);
 }
 
 .sidebar__link:hover {
   border-color: color-mix(in srgb, var(--ink) 4%, transparent);
   color: var(--ink);
   background: color-mix(in srgb, var(--surface-2) 62%, transparent);
+}
+
+.sidebar__link:active {
+  transform: scale(0.985);
+}
+
+.sidebar__link:focus-visible {
+  outline: none;
+  border-color: var(--control-border-focus);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .sidebar__link.is-active {
@@ -328,15 +372,22 @@
 
 .account-dock__logout {
   margin-top: 3px;
+  border-radius: 4px;
   color: var(--faint);
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
   letter-spacing: 0.015em;
-  transition: color var(--dur-1);
+  transition: color var(--dur-1), background var(--dur-1);
 }
 
 .account-dock__logout:hover {
   color: color-mix(in srgb, var(--accent) 80%, white 20%);
+}
+
+.account-dock__logout:focus-visible {
+  outline: none;
+  color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .account-dock__login {
@@ -355,11 +406,18 @@
   font-weight: var(--weight-semibold);
   font-size: var(--text-sm);
   box-shadow: 0 5px 16px color-mix(in srgb, var(--accent) 16%, transparent);
-  transition: filter var(--dur-1), box-shadow var(--dur-1);
+  transition:
+    filter var(--dur-1),
+    box-shadow var(--dur-1),
+    transform var(--dur-1) var(--ease-out);
 }
 
 .account-dock__login:hover {
   filter: brightness(1.06);
+}
+
+.account-dock__login:active {
+  transform: scale(0.985);
 }
 
 .account-dock__login:focus-visible,
@@ -382,12 +440,45 @@
   transition:
     border-color var(--dur-1),
     color var(--dur-1),
-    background var(--dur-1);
+    background var(--dur-1),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.account-dock__settings:hover,
-.account-dock__settings.is-active {
+.account-dock__settings:hover {
   border-color: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
   background: var(--surface-2);
+}
+
+.account-dock__settings.is-active {
+  border-color: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+}
+
+.account-dock__settings:active {
+  transform: scale(0.92);
+}
+
+@keyframes sidebar-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar__section-add,
+  .sidebar__playlist-row,
+  .sidebar__link,
+  .sidebar__ctx,
+  .account-dock__login,
+  .account-dock__settings {
+    animation: none;
+    transition: none;
+  }
 }
