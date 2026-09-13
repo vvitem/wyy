@@ -32,10 +32,30 @@ export function QueueDrawer({
         <header className="queue-drawer__head">
           <div>
             <h2>播放队列</h2>
-            <p>{queue.length} 首 · 当前置顶逻辑对齐 Kumone Up Next</p>
+            <p>{queue.length} 首</p>
           </div>
-          <button type="button" className="queue-drawer__close" onClick={onClose}>
-            关闭
+          <button
+            type="button"
+            className="queue-drawer__close"
+            onClick={onClose}
+            aria-label="关闭播放队列"
+            title="关闭播放队列"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M6 6l12 12M18 6 6 18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </header>
         <ul className="queue-drawer__list scroll-area">
