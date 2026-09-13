@@ -1,8 +1,15 @@
 use crate::models::{PlayUrl, PlayerSnapshot, Track};
 use crate::unblock::{self, ProviderHealthSnapshot, QqCredentialStatus, UnblockConfig};
 use crate::AppState;
-use std::sync::Arc;
+use std::{sync::Arc, time::{Duration, Instant}};
 use tauri::State;
+use tokio::time::timeout;
+
+// User-initiated playback must never feel like a network job. The unblock
+// engine keeps its wider background budget for prefetch/probes, while clicks
+// share one small budget across the entire skip search.
+const INTERACTIVE_PLAY_BUDGET: Duration = Duration::from_secs(7);
+const RECOVERY_PLAY_BUDGET: Duration = Duration::from_secs(6);
 
 #[tauri::command]
 pub async fn resolve_play_url(
@@ -59,9 +66,18 @@ pub async fn recover_unblock_playback_failure(
         return Ok(None);
     };
 
-    unblock::resolve_play_url(&state.client, &state.unblock, &track)
-        .await
-        .map(Some)
+    match timeout(
+        RECOVERY_PLAY_BUDGET,
+        unblock::resolve_play_url(&state.client, &state.unblock, &track),
+    )
+    .await
+    {
+        Ok(result) => result.map(Some),
+        Err(_) => Err(format!(
+            "恢复播放超过 {} 秒，已停止等待",
+            RECOVERY_PLAY_BUDGET.as_secs()
+        )),
+    }
 }
 
 #[tauri::command]
@@ -108,24 +124,49 @@ pub async fn player_play_track(
     } else {
         1
     };
+    let started = Instant::now();
     let mut last_error = None;
 
-    // Resolve at most one complete queue cycle. This mirrors Kumone's automatic
-    // advance behavior without allowing an all-gray queue to recurse forever.
+    // Keep the existing automatic-skip semantics, but all candidates now share
+    // a single interactive budget. A long all-gray queue can no longer make one
+    // click wait for every provider on every song.
     for offset in 0..attempts {
+        let Some(remaining) = INTERACTIVE_PLAY_BUDGET.checked_sub(started.elapsed()) else {
+            last_error = Some(format!(
+                "查找可播放音源超过 {} 秒，已停止等待",
+                INTERACTIVE_PLAY_BUDGET.as_secs()
+            ));
+            break;
+        };
+        if remaining.is_zero() {
+            break;
+        }
+
         let index = (start_index + offset) % effective_queue.len();
         let candidate = effective_queue[index].clone();
-        match unblock::resolve_play_url(&state.client, &state.unblock, &candidate).await {
-            Ok(url) => {
+        match timeout(
+            remaining,
+            unblock::resolve_play_url(&state.client, &state.unblock, &candidate),
+        )
+        .await
+        {
+            Ok(Ok(url)) => {
                 let mut player = state.player.lock().await;
                 player.play_track(candidate, effective_queue.clone(), Some(url.via.clone()));
                 return Ok((player.snapshot(), url));
             }
-            Err(error) => {
+            Ok(Err(error)) => {
                 last_error = Some(error);
                 if !skip_failures {
                     break;
                 }
+            }
+            Err(_) => {
+                last_error = Some(format!(
+                    "查找可播放音源超过 {} 秒，已停止等待",
+                    INTERACTIVE_PLAY_BUDGET.as_secs()
+                ));
+                break;
             }
         }
     }
