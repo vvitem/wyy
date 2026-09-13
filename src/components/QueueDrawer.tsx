@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { Track } from "../lib/types";
 import { CoverArt } from "./CoverArt";
 import "./QueueDrawer.css";
@@ -80,7 +81,7 @@ export function QueueDrawer({
     activeItemRef.current?.scrollIntoView({ block: "nearest" });
   }, [open, currentId]);
 
-  return (
+  const drawer = (
     <>
       <div
         className={`queue-scrim ${open ? "is-open" : ""}`}
@@ -155,4 +156,12 @@ export function QueueDrawer({
       </aside>
     </>
   );
+
+  // `.shell` is transformed to keep the native rounded window clipped. A
+  // transformed ancestor becomes the containing block for `position: fixed`,
+  // which can make this drawer stop at the grid content edge and leave a blank
+  // strip on the right. Portal the overlay to `body` so fixed positioning is
+  // always relative to the actual WebView viewport and never participates in
+  // the app grid layout.
+  return createPortal(drawer, document.body);
 }
