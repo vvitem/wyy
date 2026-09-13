@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { HomeFeed, PlaylistCard, Track } from "../lib/types";
 import { TrackRow } from "../components/TrackRow";
 import { SearchField } from "../components/SearchField";
@@ -8,6 +8,24 @@ import { sizedCoverUrl } from "../lib/coverUrl";
 import "./HomeView.css";
 
 type SearchTab = "songs" | "playlists";
+
+type HomeSearchSession = {
+  draft: string;
+  committed: string;
+  searchTab: SearchTab;
+  songHits: Track[] | null;
+  playlistHits: PlaylistCard[] | null;
+  searchError: string | null;
+};
+
+const homeSearchSession: HomeSearchSession = {
+  draft: "",
+  committed: "",
+  searchTab: "songs",
+  songHits: null,
+  playlistHits: null,
+  searchError: null,
+};
 
 interface Props {
   feed: HomeFeed | null;
@@ -72,14 +90,23 @@ export function HomeView({
   onToggleLike,
   onLogin,
 }: Props) {
-  const [draft, setDraft] = useState("");
-  const [committed, setCommitted] = useState("");
+  const [draft, setDraft] = useState(() => homeSearchSession.draft);
+  const [committed, setCommitted] = useState(() => homeSearchSession.committed);
   const [searchGen, setSearchGen] = useState(0);
-  const [searchTab, setSearchTab] = useState<SearchTab>("songs");
-  const [songHits, setSongHits] = useState<Track[] | null>(null);
-  const [playlistHits, setPlaylistHits] = useState<PlaylistCard[] | null>(null);
+  const [searchTab, setSearchTab] = useState<SearchTab>(() => homeSearchSession.searchTab);
+  const [songHits, setSongHits] = useState<Track[] | null>(() => homeSearchSession.songHits);
+  const [playlistHits, setPlaylistHits] = useState<PlaylistCard[] | null>(
+    () => homeSearchSession.playlistHits,
+  );
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(
+    () => homeSearchSession.searchError,
+  );
+  const restoredSearchRef = useRef(
+    homeSearchSession.committed.trim().length > 0 &&
+      homeSearchSession.songHits !== null &&
+      homeSearchSession.playlistHits !== null,
+  );
 
   useEffect(() => {
     const q = committed.trim();
@@ -90,6 +117,13 @@ export function HomeView({
       setSearchError(null);
       return;
     }
+
+    if (restoredSearchRef.current) {
+      restoredSearchRef.current = false;
+      setSearching(false);
+      return;
+    }
+
     let cancelled = false;
     setSearching(true);
     setSearchError(null);
@@ -121,6 +155,15 @@ export function HomeView({
       cancelled = true;
     };
   }, [committed, searchGen]);
+
+  useEffect(() => {
+    homeSearchSession.draft = draft;
+    homeSearchSession.committed = committed;
+    homeSearchSession.searchTab = searchTab;
+    homeSearchSession.songHits = songHits;
+    homeSearchSession.playlistHits = playlistHits;
+    homeSearchSession.searchError = searchError;
+  }, [draft, committed, searchTab, songHits, playlistHits, searchError]);
 
   const searchingMode = committed.trim().length > 0;
   const playlists = feed?.playlists ?? [];
