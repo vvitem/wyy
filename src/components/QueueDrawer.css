@@ -31,12 +31,16 @@ html.is-window-fullscreen .queue-scrim {
   min-height: 0;
   overflow: hidden;
   z-index: 125;
+  pointer-events: none;
+  visibility: hidden;
   border-radius: 0 var(--window-radius) 0 0;
   border-left: 1px solid var(--border-subtle);
   background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 18%, var(--surface) 100%);
   box-shadow: var(--shadow-drawer);
   transform: translateX(104%);
-  transition: transform var(--dur-3) var(--ease-out);
+  transition:
+    transform var(--dur-3) var(--ease-out),
+    visibility 0s linear var(--dur-3);
 }
 
 html.is-window-tiled .queue-drawer,
@@ -44,8 +48,15 @@ html.is-window-fullscreen .queue-drawer {
   border-radius: 0;
 }
 
+.shell.is-now-playing .queue-drawer {
+  bottom: 0;
+}
+
 .queue-drawer.is-open {
   transform: translateX(0);
+  pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .queue-drawer__head {
