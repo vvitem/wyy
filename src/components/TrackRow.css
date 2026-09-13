@@ -9,7 +9,9 @@
   color: var(--ink);
   transition:
     border-color var(--dur-1),
-    background var(--dur-1) var(--ease-out);
+    background var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1);
 }
 
 .track-row:hover,
@@ -18,9 +20,14 @@
   background: color-mix(in srgb, var(--surface-2) 76%, transparent);
 }
 
+.track-row:active {
+  transform: scale(0.997);
+}
+
 .track-row.is-active {
   border-color: color-mix(in srgb, var(--accent) 14%, transparent);
   background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 74%, transparent);
 }
 
 .track-row__main {
@@ -34,6 +41,11 @@
   text-align: left;
   color: inherit;
   border-radius: var(--radius-md);
+}
+
+.track-row__main:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .track-row__index {
@@ -105,7 +117,8 @@
     color var(--dur-1),
     background var(--dur-1),
     opacity var(--dur-1),
-    box-shadow var(--dur-1);
+    box-shadow var(--dur-1),
+    transform var(--dur-1) var(--ease-out);
 }
 
 .track-row:hover .track-row__like,
@@ -120,6 +133,10 @@
   background: var(--accent-soft);
 }
 
+.track-row__like:active {
+  transform: scale(0.88);
+}
+
 .track-row__like:focus-visible {
   opacity: 1;
   outline: none;
@@ -128,6 +145,7 @@
 
 .track-row__like.is-liked {
   color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 66%, transparent);
 }
 
 .badge {
@@ -171,5 +189,12 @@
 
   .track-row__like {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-row,
+  .track-row__like {
+    transition: none;
   }
 }
