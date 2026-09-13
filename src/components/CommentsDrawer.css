@@ -3,8 +3,8 @@
   inset: 0;
   z-index: 120;
   border-radius: var(--window-radius);
-  background: rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(2px);
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(3px);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur-2) var(--ease-out);
@@ -24,19 +24,23 @@ html.is-window-fullscreen .comments-scrim {
   position: fixed;
   top: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--player-h);
   z-index: 125;
   display: flex;
   flex-direction: column;
-  width: min(420px, 94vw);
+  width: min(420px, 92vw);
   min-height: 0;
   overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
   border-left: 1px solid var(--border-subtle);
-  border-radius: 0 var(--window-radius) var(--window-radius) 0;
+  border-radius: 0 var(--window-radius) 0 0;
   background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 16%, var(--surface) 100%);
   box-shadow: var(--shadow-drawer);
   transform: translateX(104%);
-  transition: transform var(--dur-3) var(--ease-out);
+  transition:
+    transform var(--dur-3) var(--ease-out),
+    visibility 0s linear var(--dur-3);
 }
 
 html.is-window-tiled .comments-drawer,
@@ -44,17 +48,31 @@ html.is-window-fullscreen .comments-drawer {
   border-radius: 0;
 }
 
+.shell.is-now-playing .comments-drawer {
+  bottom: 0;
+}
+
 .comments-drawer.is-open {
   transform: translateX(0);
+  pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .comments-drawer__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 18px 14px 20px;
+  min-height: 74px;
+  padding: 17px 14px 12px 20px;
   border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+}
+
+.comments-drawer__heading {
+  min-width: 0;
+  flex: 1;
 }
 
 .comments-drawer__head h2 {
@@ -67,8 +85,8 @@ html.is-window-fullscreen .comments-drawer {
 }
 
 .comments-drawer__head p {
-  margin: 6px 0 0;
-  max-width: 28ch;
+  margin: 4px 0 0;
+  min-width: 0;
   overflow: hidden;
   color: var(--muted);
   font-size: var(--text-xs);
@@ -78,25 +96,32 @@ html.is-window-fullscreen .comments-drawer {
 }
 
 .comments-drawer__close {
-  flex-shrink: 0;
-  min-height: var(--control-h-sm);
-  padding: 0 12px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  flex: 0 0 30px;
   border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--muted) 92%, var(--ink) 8%);
+  background: transparent;
   transition:
     color var(--dur-1),
     background var(--dur-1),
-    border-color var(--dur-1);
+    border-color var(--dur-1),
+    transform var(--dur-1) var(--ease-out);
 }
 
 .comments-drawer__close:hover {
-  border-color: var(--control-border-hover);
-  background: var(--surface-raised);
   color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.comments-drawer__close:active {
+  transform: scale(0.92);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 .comments-drawer__close:focus-visible {
@@ -109,6 +134,8 @@ html.is-window-fullscreen .comments-drawer {
   flex: 1;
   min-height: 0;
   padding: 8px 16px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .comments-drawer__hint {
@@ -168,13 +195,18 @@ html.is-window-fullscreen .comments-drawer {
 }
 
 .comment__name {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   line-height: var(--lh-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .comment__hot {
+  flex-shrink: 0;
   padding: 2px 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: var(--radius-sm);
@@ -187,6 +219,7 @@ html.is-window-fullscreen .comments-drawer {
 
 .comment__time {
   margin-left: auto;
+  flex-shrink: 0;
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
@@ -200,6 +233,7 @@ html.is-window-fullscreen .comments-drawer {
   font-size: var(--text-sm);
   line-height: var(--lh-body);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 
@@ -246,7 +280,8 @@ html.is-window-fullscreen .comments-drawer {
 
 @media (prefers-reduced-motion: reduce) {
   .comments-scrim,
-  .comments-drawer {
+  .comments-drawer,
+  .comments-drawer__close {
     transition: none;
   }
 }
