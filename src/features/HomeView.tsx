@@ -35,6 +35,9 @@ const homeSearchSession: HomeSearchSession = {
   scrollTop: 0,
 };
 
+const PLAYLIST_DETAIL_BACK_EVENT = "wyyyy:playlist-detail-back";
+let homePlaylistSession: PlaylistCard | null = null;
+
 interface Props {
   feed: HomeFeed | null;
   loading: boolean;
@@ -101,6 +104,7 @@ export function HomeView({
   const homeRef = useRef<HTMLDivElement>(null);
   const songTabRef = useRef<HTMLButtonElement>(null);
   const playlistTabRef = useRef<HTMLButtonElement>(null);
+  const restorePlaylistRef = useRef(homePlaylistSession);
   const [draft, setDraft] = useState(() => homeSearchSession.draft);
   const [committed, setCommitted] = useState(() => homeSearchSession.committed);
   const [searchGen, setSearchGen] = useState(0);
@@ -118,6 +122,25 @@ export function HomeView({
       homeSearchSession.songHits !== null &&
       homeSearchSession.playlistHits !== null,
   );
+
+  useEffect(() => {
+    const clearPlaylistSession = () => {
+      homePlaylistSession = null;
+      restorePlaylistRef.current = null;
+    };
+    window.addEventListener(PLAYLIST_DETAIL_BACK_EVENT, clearPlaylistSession);
+    return () => {
+      window.removeEventListener(PLAYLIST_DETAIL_BACK_EVENT, clearPlaylistSession);
+    };
+  }, []);
+
+  useEffect(() => {
+    const playlist = restorePlaylistRef.current;
+    if (!playlist) return;
+    restorePlaylistRef.current = null;
+    const frame = window.requestAnimationFrame(() => onOpenPlaylist(playlist));
+    return () => window.cancelAnimationFrame(frame);
+  }, [onOpenPlaylist]);
 
   useEffect(() => {
     const scroller = homeRef.current?.closest(".shell__content") as HTMLElement | null;
@@ -221,6 +244,11 @@ export function HomeView({
     setCommitted(q);
     setSearchGen((n) => n + 1);
     resetScroll();
+  };
+
+  const openPlaylistFromHome = (playlist: PlaylistCard) => {
+    homePlaylistSession = playlist;
+    onOpenPlaylist(playlist);
   };
 
   const selectSearchTab = (next: SearchTab, focus = false) => {
@@ -353,7 +381,7 @@ export function HomeView({
                     key={p.id}
                     type="button"
                     className="playlist-card playlist-card--btn"
-                    onClick={() => onOpenPlaylist(p)}
+                    onClick={() => openPlaylistFromHome(p)}
                     title={p.name}
                   >
                     <span className="playlist-card__cover">
@@ -390,7 +418,7 @@ export function HomeView({
                   key={p.id}
                   type="button"
                   className="playlist-card playlist-card--btn"
-                  onClick={() => onOpenPlaylist(p)}
+                  onClick={() => openPlaylistFromHome(p)}
                   title={p.name}
                 >
                   <span className="playlist-card__cover">
