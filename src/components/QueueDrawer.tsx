@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { Track } from "../lib/types";
 import { CoverArt } from "./CoverArt";
 import "./QueueDrawer.css";
@@ -17,12 +18,32 @@ export function QueueDrawer({
   onClose,
   onJump,
 }: Props) {
+  const activeItemRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || !currentId) return;
+    activeItemRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open, currentId]);
+
   return (
     <>
       <div
         className={`queue-scrim ${open ? "is-open" : ""}`}
         onClick={onClose}
-        aria-hidden={!open}
+        aria-hidden="true"
       />
       <aside
         className={`queue-drawer ${open ? "is-open" : ""}`}
@@ -30,7 +51,7 @@ export function QueueDrawer({
         aria-label="播放队列"
       >
         <header className="queue-drawer__head">
-          <div>
+          <div className="queue-drawer__heading">
             <h2>播放队列</h2>
             <p>{queue.length} 首</p>
           </div>
@@ -39,17 +60,17 @@ export function QueueDrawer({
             className="queue-drawer__close"
             onClick={onClose}
             aria-label="关闭播放队列"
-            title="关闭播放队列"
+            tabIndex={open ? 0 : -1}
           >
             <svg
-              width="18"
-              height="18"
+              width="17"
+              height="17"
               viewBox="0 0 24 24"
               aria-hidden="true"
               focusable="false"
             >
               <path
-                d="M6 6l12 12M18 6 6 18"
+                d="M6.5 6.5l11 11m0-11-11 11"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.8"
@@ -64,9 +85,12 @@ export function QueueDrawer({
             return (
               <li key={`${track.id}-${index}`}>
                 <button
+                  ref={active ? activeItemRef : undefined}
                   type="button"
                   className={`queue-item ${active ? "is-active" : ""}`}
                   onClick={() => onJump(index)}
+                  aria-current={active ? "true" : undefined}
+                  tabIndex={open ? 0 : -1}
                 >
                   <CoverArt track={track} size={40} />
                   <span className="queue-item__meta">
