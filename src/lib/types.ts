@@ -94,6 +94,14 @@ export interface AccountProfile {
   userId: string;
   nickname: string;
   avatarUrl: string;
+  backgroundUrl: string;
+  signature: string;
+  follows: number;
+  followeds: number;
+  eventCount: number;
+  membershipTier: "none" | "vip" | "svip";
+  vipLevel: number;
+  vipExpireAt: number | null;
 }
 
 export interface AuthStatus {

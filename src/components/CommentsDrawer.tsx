@@ -196,7 +196,7 @@ export function CommentsDrawer({ open, track, onClose }: Props) {
 
         <div className="comments-drawer__list scroll-area">
           {!track ? (
-            <EmptyState title="暂无曲目" body="先播放一首歌再看评论。" />
+            <EmptyState title="暂无曲目" body="先播放一首歌再看评论。" compact />
           ) : null}
           {loading ? <p className="comments-drawer__hint">加载评论中…</p> : null}
           {error ? (
@@ -218,6 +218,8 @@ export function CommentsDrawer({ open, track, onClose }: Props) {
                     setLoading(false);
                   });
               }}
+              variant="error"
+              compact
             />
           ) : null}
 

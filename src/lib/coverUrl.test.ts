@@ -32,4 +32,10 @@ describe("coverUrl", () => {
       "https://example.com/a.jpg",
     );
   });
+
+  it("rejects non-web schemes before embedding cover URLs", () => {
+    expect(normalizeCoverUrl("javascript:alert(1)")).toBe("");
+    expect(normalizeCoverUrl("data:image/svg+xml,<svg></svg>")).toBe("");
+    expect(normalizeCoverUrl("file:///tmp/cover.jpg")).toBe("");
+  });
 });

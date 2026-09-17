@@ -256,10 +256,13 @@ export function FmView({
   if (!loggedIn) {
     return (
       <EmptyState
+        eyebrow="PRIVATE RADIO"
         title="漫游还在门外"
         body="登录后开启私人漫游，下一首只为你选。"
         actionLabel="扫码登录"
         onAction={onLogin}
+        details={["连续个性化选曲", "不喜欢即可跳过", "选择会持续影响推荐"]}
+        variant="radio"
       />
     );
   }
@@ -337,10 +340,12 @@ export function FmView({
   if (error) {
     return (
       <EmptyState
+        eyebrow="RADIO OFFLINE"
         title="今晚电台暂时静音"
         body={error}
         actionLabel="重试"
         onAction={() => void load(undefined, { autoPlay: !preservePlayback })}
+        variant="error"
       />
     );
   }

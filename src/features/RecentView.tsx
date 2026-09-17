@@ -97,6 +97,7 @@ export function RecentView({
       {tab === "songs" ? (
         songs.length === 0 ? (
           <EmptyState
+            eyebrow="LISTENING HISTORY"
             title={loading ? "正在同步最近歌曲…" : "还没有最近歌曲"}
             body={
               loading
@@ -105,6 +106,8 @@ export function RecentView({
                   ? "在网易云或本客户端播放后会出现在这里。"
                   : "播放歌曲后，会出现在这里。"
             }
+            details={loading ? [] : ["播放后自动记录", "最新内容会排在最前"]}
+            variant="history"
           />
         ) : (
           <div className="track-list" role="list" aria-busy={loading}>
@@ -124,6 +127,7 @@ export function RecentView({
         )
       ) : playlists.length === 0 ? (
         <EmptyState
+          eyebrow="RECENT PLAYLISTS"
           title={loading ? "正在同步最近歌单…" : "还没有最近歌单"}
           body={
             loading
@@ -132,6 +136,7 @@ export function RecentView({
                 ? "打开歌单后会出现在这里。"
                 : "打开歌单后，会出现在这里。"
           }
+          variant="history"
         />
       ) : (
         <div className="playlist-grid" aria-busy={loading}>

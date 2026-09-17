@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import "./LoginModal.css";
 
 interface Props {
@@ -17,6 +18,30 @@ export function LoginModal({
   onClose,
   onRefresh,
 }: Props) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const frame = window.requestAnimationFrame(() => closeButtonRef.current?.focus());
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", handleKeyDown);
+      previousFocus?.focus();
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
@@ -26,6 +51,7 @@ export function LoginModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-title"
+        aria-describedby="login-hint"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="login-modal__head">
@@ -33,7 +59,12 @@ export function LoginModal({
             <p className="login-modal__eyebrow">NetEase · QR</p>
             <h2 id="login-title">扫码登录</h2>
           </div>
-          <button type="button" className="login-modal__close" onClick={onClose}>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="login-modal__close"
+            onClick={onClose}
+          >
             关闭
           </button>
         </header>
@@ -49,7 +80,9 @@ export function LoginModal({
               <div className="login-modal__skeleton" aria-hidden />
             )}
           </div>
-          <p className="login-modal__hint">打开网易云音乐 App → 左侧栏「扫一扫」</p>
+          <p className="login-modal__hint" id="login-hint">
+            打开网易云音乐 App → 左侧栏「扫一扫」
+          </p>
           <p className="login-modal__status" aria-live="polite">
             {error ?? statusText}
           </p>

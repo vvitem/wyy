@@ -149,7 +149,7 @@ export function PlayerBar({
 
   return (
     <footer
-      className={`player artwork-bleed ${volOpen ? "is-vol-open" : ""}`}
+      className={`player artwork-bleed ${track ? "has-track" : "is-empty"} ${volOpen ? "is-vol-open" : ""}`}
       style={bleed ? ({ ["--bleed"]: bleed } as CSSProperties) : undefined}
       aria-label="正在播放"
     >
@@ -200,7 +200,10 @@ export function PlayerBar({
                   <p className="player__artists">{track.artists.join(" / ")}</p>
                 </>
               ) : (
-                <p className="player__title player__title--muted">尚未播放</p>
+                <>
+                  <p className="player__title player__title--muted">准备播放</p>
+                  <p className="player__artists">从发现页挑一首喜欢的歌</p>
+                </>
               )}
             </div>
           </button>
@@ -214,10 +217,11 @@ export function PlayerBar({
               aria-label="随机播放"
               aria-pressed={snapshot.shuffle}
               onClick={onShuffle}
+              disabled={!track}
             >
               <IconShuffle size={16} />
             </button>
-            <button type="button" className="icon-btn" aria-label="上一首" onClick={onPrevious}>
+            <button type="button" className="icon-btn" aria-label="上一首" onClick={onPrevious} disabled={!track}>
               <IconPrev size={18} />
             </button>
             <button
@@ -225,6 +229,7 @@ export function PlayerBar({
               className="icon-btn icon-btn--primary"
               aria-label={snapshot.playing ? "暂停" : "播放"}
               onClick={onToggle}
+              disabled={!track}
             >
               {snapshot.playing ? (
                 <IconPause size={18} />
@@ -232,7 +237,7 @@ export function PlayerBar({
                 <IconPlay size={18} className="icon-btn__play" />
               )}
             </button>
-            <button type="button" className="icon-btn" aria-label="下一首" onClick={onNext}>
+            <button type="button" className="icon-btn" aria-label="下一首" onClick={onNext} disabled={!track}>
               <IconSkip size={18} />
             </button>
             <button
@@ -240,6 +245,7 @@ export function PlayerBar({
               className={`icon-btn ${snapshot.repeat !== "off" ? "is-on" : ""}`}
               aria-label={`循环：${repeatLabel(snapshot.repeat)}`}
               onClick={onRepeat}
+              disabled={!track}
             >
               {snapshot.repeat === "one" ? (
                 <IconRepeatOne size={16} />

@@ -147,10 +147,13 @@ export function LibraryView({
   if (!loggedIn) {
     return (
       <EmptyState
+        eyebrow="YOUR COLLECTION"
         title="你的唱片柜是空的"
         body="登录后同步喜欢的音乐与歌单。"
         actionLabel="扫码登录"
         onAction={onLogin}
+        details={["同步红心歌曲", "读取收藏歌单", "继续跨设备聆听"]}
+        variant="library"
       />
     );
   }
@@ -250,10 +253,12 @@ export function LibraryView({
           </button>
         ) : (
           <EmptyState
+            eyebrow="LIKED SONGS"
             title={loading ? "加载中…" : "还没有红心"}
             body="在播放时点喜欢，歌曲会出现在这里。"
             actionLabel="去发现"
             onAction={onGoDiscover}
+            variant="library"
           />
         )
       ) : (
@@ -284,8 +289,10 @@ export function LibraryView({
           ))}
           {!loading && rest.length === 0 ? (
             <EmptyState
+              eyebrow="PLAYLISTS"
               title="还没有歌单"
               body="收藏或自建歌单后，会整齐排在这里。"
+              variant="library"
             />
           ) : null}
         </div>

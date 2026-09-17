@@ -1,0 +1,87 @@
+.membership-badge {
+  --member-ink: #ffe2a8;
+  --member-edge: rgba(232, 184, 74, 0.34);
+  --member-bg: rgba(232, 184, 74, 0.1);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 25px;
+  padding: 3px 9px 3px 6px;
+  border: 1px solid var(--member-edge);
+  border-radius: var(--radius-pill);
+  background: var(--member-bg);
+  color: var(--member-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.045em;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.membership-badge--svip {
+  --member-ink: #fff0f3;
+  --member-edge: rgba(255, 116, 157, 0.42);
+  --member-bg: linear-gradient(115deg, rgba(240, 68, 77, 0.2), rgba(132, 94, 247, 0.17));
+}
+
+.membership-badge__mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: currentColor;
+  color: #2c1b10;
+}
+
+.membership-badge--svip .membership-badge__mark {
+  color: #621a35;
+  box-shadow: 0 0 12px rgba(255, 94, 145, 0.28);
+}
+
+.membership-badge__mark svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.membership-badge__mark svg > path:first-child {
+  fill: #fff0c8;
+}
+
+.membership-badge--svip .membership-badge__mark svg > path:first-child {
+  fill: #fff4f8;
+}
+
+.membership-badge__mark .membership-badge__cut {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.membership-badge__level {
+  color: color-mix(in srgb, var(--member-ink) 72%, transparent);
+  letter-spacing: 0;
+}
+
+.membership-badge.is-compact {
+  min-height: 18px;
+  gap: 3px;
+  padding: 1px 5px 1px 3px;
+  font-size: 9px;
+  letter-spacing: 0.03em;
+}
+
+.membership-badge.is-compact .membership-badge__mark {
+  width: 13px;
+  height: 13px;
+}
+
+.membership-badge.is-compact .membership-badge__mark svg {
+  width: 10px;
+  height: 10px;
+}

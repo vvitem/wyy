@@ -1,6 +1,6 @@
 [package]
 name = "wyyyy"
-version = "0.2.5"
+version = "0.3.0"
 description = "WYYYY — cross-platform NetEase Cloud Music desktop client"
 authors = ["vvitem"]
 edition = "2021"

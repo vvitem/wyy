@@ -5,8 +5,8 @@
   grid-template-rows: var(--titlebar-h) minmax(0, 1fr) var(--player-h);
   height: 100%;
   background:
-    radial-gradient(ellipse 80% 50% at 10% -10%, rgba(236, 65, 65, 0.1), transparent 55%),
-    radial-gradient(ellipse 50% 35% at 100% 0%, rgba(236, 65, 65, 0.05), transparent 50%),
+    radial-gradient(ellipse 62% 40% at 5% -8%, rgba(240, 68, 77, 0.09), transparent 58%),
+    radial-gradient(ellipse 48% 34% at 100% 0%, rgba(240, 68, 77, 0.035), transparent 54%),
     var(--bg);
   isolation: isolate;
   border-radius: var(--window-radius);
@@ -95,6 +95,20 @@ html.is-window-fullscreen .shell {
   min-height: 0;
   /* Overlay scroll — no layout width so FM play stays on the same axis as the bar */
   scrollbar-width: none;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 1.7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 1.7%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+}
+
+.shell__content::after {
+  content: "";
+  position: fixed;
+  inset: var(--titlebar-h) 0 var(--player-h) var(--sidebar-w);
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle at 78% 12%, color-mix(in srgb, var(--accent) 4%, transparent), transparent 32%);
 }
 
 .shell__content::-webkit-scrollbar {

@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { IconPlus, IconSliders } from "./Icon";
+import {
+  IconCloud,
+  IconCompass,
+  IconHistory,
+  IconLibrary,
+  IconLogout,
+  IconPlus,
+  IconRadio,
+  IconSliders,
+  IconSparkles,
+} from "./Icon";
+import { MembershipBadge } from "./MembershipBadge";
 import { normalizeCoverUrl, sizedCoverUrl } from "../lib/coverUrl";
-import type { PlaylistCard } from "../lib/types";
+import type { AccountProfile, PlaylistCard } from "../lib/types";
 import "./Sidebar.css";
 
-export type NavId = "daily" | "home" | "fm" | "library" | "cloud" | "recent" | "settings";
-
-export interface UserProfile {
-  userId: string;
-  nickname: string;
-  avatarUrl: string;
-}
+export type NavId = "daily" | "home" | "fm" | "library" | "cloud" | "recent" | "profile" | "settings";
 
 interface SidebarProps {
   active: NavId;
@@ -25,21 +30,28 @@ interface SidebarProps {
 
 interface AccountDockProps {
   loggedIn: boolean;
-  profile: UserProfile | null;
+  profile: AccountProfile | null;
   onLogin: () => void;
   onLogout: () => void;
+  onProfile: () => void;
   onSettings: () => void;
+  profileActive?: boolean;
   settingsActive?: boolean;
 }
 
-const items: { id: NavId; label: string; hint: string }[] = [
-  { id: "daily", label: "每日推荐", hint: "Daily" },
-  { id: "home", label: "发现", hint: "Discover" },
-  { id: "fm", label: "漫游", hint: "FM" },
-  { id: "recent", label: "最近播放", hint: "Recent" },
-  { id: "library", label: "我的", hint: "Library" },
-  { id: "cloud", label: "云盘", hint: "Cloud" },
-];
+const items = [
+  { id: "daily", label: "每日推荐", hint: "Daily", icon: IconSparkles },
+  { id: "home", label: "发现", hint: "Discover", icon: IconCompass },
+  { id: "fm", label: "漫游", hint: "FM", icon: IconRadio },
+  { id: "recent", label: "最近播放", hint: "Recent", icon: IconHistory },
+  { id: "library", label: "我的", hint: "Library", icon: IconLibrary },
+  { id: "cloud", label: "云盘", hint: "Cloud", icon: IconCloud },
+] satisfies Array<{
+  id: NavId;
+  label: string;
+  hint: string;
+  icon: typeof IconSparkles;
+}>;
 
 export function Sidebar({
   active,
@@ -90,18 +102,26 @@ export function Sidebar({
 
       <div className="sidebar__body">
         <nav className="sidebar__nav">
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`sidebar__link ${active === item.id ? "is-active" : ""}`}
-              onClick={() => onNavigate(item.id)}
-              aria-current={active === item.id ? "page" : undefined}
-            >
-              <span>{item.label}</span>
-              <span className="sidebar__hint">{item.hint}</span>
-            </button>
-          ))}
+          {items.map((item) => {
+            const NavIcon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`sidebar__link ${active === item.id ? "is-active" : ""}`}
+                onClick={() => onNavigate(item.id)}
+                aria-current={active === item.id ? "page" : undefined}
+              >
+                <span className="sidebar__link-main">
+                  <span className="sidebar__nav-icon" aria-hidden>
+                    <NavIcon size={17} />
+                  </span>
+                  <span>{item.label}</span>
+                </span>
+                <span className="sidebar__hint">{item.hint}</span>
+              </button>
+            );
+          })}
         </nav>
 
         <section className="sidebar__section" aria-label="创建的歌单">
@@ -199,35 +219,52 @@ export function AccountDock({
   profile,
   onLogin,
   onLogout,
+  onProfile,
   onSettings,
+  profileActive = false,
   settingsActive = false,
 }: AccountDockProps) {
   return (
     <div className="account-dock" aria-label="账号">
       {loggedIn && profile ? (
         <div className="account-dock__inner">
-          {profile.avatarUrl ? (
-            <img
-              className="account-dock__avatar"
-              src={normalizeCoverUrl(profile.avatarUrl)}
-              alt=""
-              width={40}
-              height={40}
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <span className="account-dock__avatar account-dock__avatar--empty" />
-          )}
-          <div className="account-dock__user">
-            <p className="account-dock__nick">{profile.nickname}</p>
-            <button
-              type="button"
-              className="account-dock__logout"
-              onClick={onLogout}
-            >
-              退出
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`account-dock__profile ${profileActive ? "is-active" : ""}`}
+            onClick={onProfile}
+            aria-label={`打开${profile.nickname}的个人资料`}
+            aria-current={profileActive ? "page" : undefined}
+          >
+            {profile.avatarUrl ? (
+              <img
+                className="account-dock__avatar"
+                src={normalizeCoverUrl(profile.avatarUrl)}
+                alt=""
+                width={36}
+                height={36}
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="account-dock__avatar account-dock__avatar--empty" />
+            )}
+            <span className="account-dock__user">
+              <span className="account-dock__nick">{profile.nickname}</span>
+              {profile.membershipTier === "none" ? (
+                <span className="account-dock__profile-hint">个人资料</span>
+              ) : (
+                <MembershipBadge tier={profile.membershipTier} compact />
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="account-dock__logout"
+            onClick={onLogout}
+            aria-label="退出登录"
+            title="退出登录"
+          >
+            <IconLogout size={15} />
+          </button>
         </div>
       ) : (
         <button type="button" className="account-dock__login" onClick={onLogin}>

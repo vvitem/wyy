@@ -12,9 +12,18 @@ export function normalizeCoverUrl(url: string | null | undefined): string {
   if (!url) return "";
   const trimmed = url.trim();
   if (!trimmed) return "";
-  if (trimmed.startsWith("//")) return `https:${trimmed}`;
-  if (trimmed.startsWith("http://")) return `https://${trimmed.slice(7)}`;
-  return trimmed;
+  const candidate = trimmed.startsWith("//")
+    ? `https:${trimmed}`
+    : trimmed.startsWith("http://")
+      ? `https://${trimmed.slice(7)}`
+      : trimmed;
+
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "https:" ? parsed.href : "";
+  } catch {
+    return "";
+  }
 }
 
 /**

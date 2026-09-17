@@ -37,6 +37,7 @@ const homeSearchSession: HomeSearchSession = {
 
 const PLAYLIST_DETAIL_BACK_EVENT = "wyyyy:playlist-detail-back";
 let homePlaylistSession: PlaylistCard | null = null;
+const quickSearches = ["华语流行", "轻音乐", "摇滚", "夜晚"] as const;
 
 interface Props {
   feed: HomeFeed | null;
@@ -278,7 +279,7 @@ export function HomeView({
   return (
     <div ref={homeRef} className="home">
       <header className="home__hero">
-        <div>
+        <div className="home__intro">
           <p className="home__eyebrow">今日 · Discover</p>
           <h1 className="home__title">发现</h1>
           <p className="home__lead">
@@ -287,18 +288,32 @@ export function HomeView({
               : "未登录也可浏览精选歌单与搜索；登录后可看每日推荐。"}
           </p>
         </div>
-        <SearchField
-          value={draft}
-          onChange={(v) => {
-            setDraft(v);
-            if (!v.trim()) {
-              setCommitted("");
-              resetScroll();
-            }
-          }}
-          onSubmit={submitSearch}
-          placeholder="搜索歌曲、歌手、歌单，回车查询"
-        />
+        <div className="home__search-station">
+          <div className="home__search-label">
+            <span>即时检索</span>
+            <span>歌曲 · 歌手 · 歌单</span>
+          </div>
+          <SearchField
+            value={draft}
+            onChange={(v) => {
+              setDraft(v);
+              if (!v.trim()) {
+                setCommitted("");
+                resetScroll();
+              }
+            }}
+            onSubmit={submitSearch}
+            placeholder="输入关键词，按回车搜索"
+          />
+          <div className="home__quick" aria-label="快速搜索">
+            <span>快速开始</span>
+            {quickSearches.map((query) => (
+              <button key={query} type="button" onClick={() => submitSearch(query)}>
+                {query}
+              </button>
+            ))}
+          </div>
+        </div>
       </header>
 
       {searchingMode ? (
@@ -342,16 +357,20 @@ export function HomeView({
               <SearchSkeleton mode={searchTab} />
             ) : searchError ? (
               <EmptyState
+                eyebrow="SEARCH OFFLINE"
                 title="搜索失败"
                 body={searchError}
                 actionLabel="重试"
                 onAction={() => setSearchGen((n) => n + 1)}
+                variant="error"
               />
             ) : searchTab === "songs" ? (
               songCount === 0 ? (
                 <EmptyState
+                  eyebrow="NO MATCH"
                   title={`没有找到「${keyword}」相关歌曲`}
                   body="换个歌名或歌手试试，或切到歌单看看。"
+                  variant="search"
                 />
               ) : (
                 <div className="track-list" role="list">
@@ -371,8 +390,10 @@ export function HomeView({
               )
             ) : playlistCount === 0 ? (
               <EmptyState
+                eyebrow="NO MATCH"
                 title={`没有找到「${keyword}」相关歌单`}
                 body="换个关键词试试，或切到歌曲看看。"
+                variant="search"
               />
             ) : (
               <div className="playlist-grid">
@@ -442,6 +463,7 @@ export function HomeView({
           ) : (
             !loading && (
               <EmptyState
+                eyebrow="DISCOVERY READY"
                 title="暂无推荐歌单"
                 body={
                   loggedIn
@@ -450,6 +472,8 @@ export function HomeView({
                 }
                 actionLabel={loggedIn ? undefined : "扫码登录"}
                 onAction={loggedIn ? undefined : onLogin}
+                details={["上方可直接搜索全部曲库", "登录后解锁个性化推荐"]}
+                variant="search"
               />
             )
           )}

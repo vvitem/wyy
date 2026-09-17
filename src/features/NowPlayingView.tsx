@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import type { LyricLine, LyricPayload, PlayerSnapshot, Track } from "../lib/types";
+import type { LyricLine, PlayerSnapshot, Track } from "../lib/types";
 import type { PulseEngine } from "../lib/usePulseEngine";
 import { getSongLyric } from "../lib/api";
 import { ambientCoverUrl } from "../lib/coverUrl";
@@ -10,6 +10,11 @@ import {
   toggleWindowMaximize,
 } from "../lib/windowDrag";
 import { CoverArt } from "../components/CoverArt";
+import { LyricFocusStage } from "./LyricFocusStage";
+import {
+  lyricForTrack,
+  type TrackLyricState,
+} from "./lyricState";
 import {
   IconChevronDown,
   IconComment,
@@ -103,13 +108,6 @@ function guessAccent(id: string) {
   return hues[n % hues.length];
 }
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 export function NowPlayingView({
   open,
   snapshot,
@@ -135,20 +133,16 @@ export function NowPlayingView({
   onToggleMute,
 }: Props) {
   const track: Track | null = snapshot.current;
-  const [lyric, setLyric] = useState<LyricPayload | null>(null);
-  const [lyricError, setLyricError] = useState<string | null>(null);
+  const [lyric, setLyric] = useState<TrackLyricState | null>(null);
+  const [lyricError, setLyricError] = useState<{
+    trackId: string;
+    message: string;
+  } | null>(null);
   const [loadingLyric, setLoadingLyric] = useState(false);
-  const [userPinned, setUserPinned] = useState(false);
   const [volOpen, setVolOpen] = useState(false);
   const [volDragging, setVolDragging] = useState(false);
   const { fullscreen, toggle: toggleFullscreen } = useWindowFullscreen();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const activeRef = useRef<HTMLButtonElement>(null);
-  const pinTimer = useRef<number | null>(null);
-  const scrollHideTimer = useRef<number | null>(null);
-  const lyricScrollRef = useRef<HTMLDivElement | null>(null);
-  const firstScroll = useRef(true);
-  const programmaticScrollRef = useRef(false);
   const trackIdRef = useRef<string | null>(null);
   const detachPulse = useRef<(() => void) | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -262,12 +256,12 @@ export function NowPlayingView({
     const sameTrack = trackIdRef.current === track.id;
     trackIdRef.current = track.id;
     // Re-open same track: keep cached lyric, skip network flash.
-    if (sameTrack && lyric) return;
+    if (sameTrack && lyricForTrack(lyric, track.id)) return;
     let cancelled = false;
     setLoadingLyric(true);
     if (!sameTrack) {
+      setLyric(null);
       setLyricError(null);
-      firstScroll.current = true;
     }
     void getSongLyric(track.id)
       .then((payload) => {
@@ -280,7 +274,10 @@ export function NowPlayingView({
       .catch((e) => {
         if (!cancelled) {
           if (!sameTrack) setLyric(null);
-          setLyricError(e instanceof Error ? e.message : "歌词加载失败");
+          setLyricError({
+            trackId: track.id,
+            message: e instanceof Error ? e.message : "歌词加载失败",
+          });
           setLoadingLyric(false);
         }
       });
@@ -323,64 +320,22 @@ export function NowPlayingView({
     };
   }, [open]);
 
+  const currentLyric = lyricForTrack(lyric, track?.id);
+  const currentLyricError =
+    lyricError && lyricError.trackId === track?.id ? lyricError.message : null;
   const rows = useMemo(
-    () => mergeTranslation(lyric?.lines ?? [], lyric?.translated ?? []),
-    [lyric],
+    () =>
+      mergeTranslation(
+        currentLyric?.lines ?? [],
+        currentLyric?.translated ?? [],
+      ),
+    [currentLyric],
   );
   const lyricTimeline = useMemo(
     () => rows.map((r) => ({ timeMs: r.timeMs, text: r.text })),
     [rows],
   );
   const activeIdx = activeLyricIndex(lyricTimeline, positionMs);
-
-  useEffect(() => {
-    if (!open || activeIdx < 0 || userPinned || seeking) return;
-    const container = lyricScrollRef.current;
-    const el = activeRef.current;
-    if (!container || !el) return;
-
-    const behavior =
-      prefersReducedMotion() || firstScroll.current ? "auto" : "smooth";
-    firstScroll.current = false;
-
-    // Keep the active line locked to the vertical center of the lyric pane
-    const top =
-      el.getBoundingClientRect().top -
-      container.getBoundingClientRect().top +
-      container.scrollTop;
-    const target = top - container.clientHeight / 2 + el.clientHeight / 2;
-
-    programmaticScrollRef.current = true;
-    container.scrollTo({ top: Math.max(0, target), behavior });
-    const clearAfter = behavior === "smooth" ? 480 : 40;
-    window.setTimeout(() => {
-      programmaticScrollRef.current = false;
-    }, clearAfter);
-  }, [activeIdx, open, userPinned, seeking]);
-
-  const onLyricScroll = () => {
-    if (programmaticScrollRef.current) return;
-    setUserPinned(true);
-    if (pinTimer.current) window.clearTimeout(pinTimer.current);
-    pinTimer.current = window.setTimeout(() => setUserPinned(false), 4000);
-  };
-
-  const revealLyricScrollbar = () => {
-    const el = lyricScrollRef.current;
-    if (!el) return;
-    el.classList.add("is-scrolling");
-    if (scrollHideTimer.current) window.clearTimeout(scrollHideTimer.current);
-    scrollHideTimer.current = window.setTimeout(() => {
-      el.classList.remove("is-scrolling");
-    }, 1000);
-  };
-
-  useEffect(
-    () => () => {
-      if (scrollHideTimer.current) window.clearTimeout(scrollHideTimer.current);
-    },
-    [],
-  );
 
   const onDragPointerDown = (e: ReactPointerEvent) => {
     onWindowDragPointerDown(e);
@@ -475,11 +430,25 @@ export function NowPlayingView({
                     className="nowplaying__cover"
                     loading="eager"
                   />
+                <span className="nowplaying__spindle" aria-hidden />
               </div>
             </div>
+            <span className="nowplaying__tonearm" aria-hidden>
+              <i className="nowplaying__tonearm-pivot" />
+              <i className="nowplaying__tonearm-arm" />
+              <i className="nowplaying__tonearm-needle" />
+            </span>
           </div>
+          <p className="nowplaying__track-kicker">
+            <span aria-hidden /> Now spinning
+          </p>
           <h1 className="nowplaying__title">{track.name}</h1>
           <p className="nowplaying__artists">{track.artists.join(" / ")}</p>
+          <p className="nowplaying__album">
+            {track.album ? <span>{track.album}</span> : null}
+            {track.album ? <i aria-hidden /> : null}
+            <span>{formatTime(durationMs || track.durationMs)}</span>
+          </p>
           <div className="nowplaying__actions">
             {canLike ? (
               <button
@@ -501,49 +470,32 @@ export function NowPlayingView({
               <IconComment size={15} />
             </button>
           </div>
-          {track.album ? <p className="nowplaying__album">{track.album}</p> : null}
           {snapshot.via === "unblock" ? (
             <span className="nowplaying__via">灰歌已解锁</span>
           ) : null}
         </section>
 
         <section className="nowplaying__lyrics" aria-label="歌词">
+          <div className="nowplaying__lyrics-head" aria-hidden>
+            <span>Lyric Signal</span>
+            <span className={snapshot.playing ? "is-live" : ""}>
+              <i /> {snapshot.playing ? "Live" : "Paused"}
+            </span>
+          </div>
           {loadingLyric && rows.length === 0 ? (
             <p className="nowplaying__lyric-empty">歌词加载中…</p>
-          ) : lyricError && rows.length === 0 ? (
-            <p className="nowplaying__lyric-empty">{lyricError}</p>
+          ) : currentLyricError && rows.length === 0 ? (
+            <p className="nowplaying__lyric-empty">{currentLyricError}</p>
           ) : rows.length === 0 ? (
             <p className="nowplaying__lyric-empty">暂无歌词</p>
           ) : (
-            <div
-              ref={lyricScrollRef}
-              className={`nowplaying__lyric-scroll scroll-area ${seeking ? "is-seeking" : ""}`}
-              onScroll={onLyricScroll}
-              onWheel={() => {
-                onLyricScroll();
-                revealLyricScrollbar();
-              }}
-              onPointerDown={revealLyricScrollbar}
-            >
-              {loadingLyric ? (
-                <p className="nowplaying__lyric-hint">更新歌词…</p>
-              ) : null}
-              {rows.map((row, i) => (
-                <button
-                  key={`${row.timeMs}-${i}`}
-                  type="button"
-                  ref={i === activeIdx ? activeRef : undefined}
-                  className={`nowplaying__line ${i === activeIdx ? "is-active" : ""} ${i < activeIdx ? "is-past" : ""}`}
-                  aria-current={i === activeIdx ? "true" : undefined}
-                  onClick={() => onSeek(row.timeMs)}
-                >
-                  <span className="nowplaying__line-text">{row.text || "♪"}</span>
-                  {row.sub ? (
-                    <span className="nowplaying__line-sub">{row.sub}</span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
+            <LyricFocusStage
+              rows={rows}
+              activeIndex={activeIdx}
+              loading={loadingLyric}
+              seeking={seeking}
+              onSeek={onSeek}
+            />
           )}
         </section>
       </div>

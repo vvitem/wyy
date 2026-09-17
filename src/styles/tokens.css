@@ -1,14 +1,14 @@
 :root {
   /* Vinyl Night */
-  --bg: #0a0a0c;
+  --bg: #09090b;
   --surface: #121216;
-  --surface-2: #1a1a21;
-  --surface-3: #22222c;
-  --surface-raised: #282833;
-  --ink: #f4f1ef;
-  --muted: #97919d;
-  --faint: #65606d;
-  --accent: #ec4141;
+  --surface-2: #1a1a20;
+  --surface-3: #23232b;
+  --surface-raised: #2a2932;
+  --ink: #f6f3f1;
+  --muted: #aaa5ae;
+  --faint: #716c78;
+  --accent: #f0444d;
   --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
   --accent-glow: color-mix(in srgb, var(--accent) 35%, transparent);
   --danger: #ff6b6b;
@@ -62,8 +62,8 @@
   --shadow-popover: 0 18px 46px rgba(0, 0, 0, 0.42);
   --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 
-  --sidebar-w: 220px;
-  --player-h: 78px;
+  --sidebar-w: 232px;
+  --player-h: 82px;
   --titlebar-h: 38px;
   --titlebar-pad-x: 12px;
   --titlebar-ctl-mac: 72px;
@@ -71,8 +71,8 @@
   --titlebar-needle: color-mix(in srgb, var(--accent) 40%, transparent);
   --titlebar-needle-on: color-mix(in srgb, var(--accent) 70%, transparent);
   --dock-pad-x: 16px;
-  --content-pad: 28px;
-  --content-max: 1120px;
+  --content-pad: 30px;
+  --content-max: 1180px;
 
   --seek-edge: 2px;
   --seek-edge-hot: 5px;

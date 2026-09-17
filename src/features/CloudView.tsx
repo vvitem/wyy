@@ -53,10 +53,13 @@ export function CloudView({
   if (!loggedIn) {
     return (
       <EmptyState
+        eyebrow="MUSIC CLOUD"
         title="云盘未解锁"
         body="登录后查看已上传到网易云的音乐文件。"
         actionLabel="扫码登录"
         onAction={onLogin}
+        details={["读取已上传歌曲", "直接加入播放队列", "保留原始音乐信息"]}
+        variant="cloud"
       />
     );
   }
@@ -70,13 +73,22 @@ export function CloudView({
       </header>
 
       {error ? (
-        <EmptyState title="加载失败" body={error} actionLabel="重试" onAction={() => void load(0, false)} />
+        <EmptyState
+          eyebrow="CLOUD OFFLINE"
+          title="加载失败"
+          body={error}
+          actionLabel="重试"
+          onAction={() => void load(0, false)}
+          variant="error"
+        />
       ) : null}
 
       {!error && !loading && tracks.length === 0 ? (
         <EmptyState
+          eyebrow="MUSIC CLOUD"
           title="云盘里还没有声音"
           body="在手机或网页上传歌曲后，这里会列出可播文件。"
+          variant="cloud"
         />
       ) : null}
 

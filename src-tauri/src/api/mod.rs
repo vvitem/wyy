@@ -339,31 +339,18 @@ impl NeteaseClient {
                     .await?
             }
         };
-        let profile = json.get("profile");
-        let Some(profile) = profile else {
-            return Ok(None);
-        };
-        if profile.is_null() {
-            return Ok(None);
-        }
-        Ok(Some(AccountProfile {
-            user_id: profile
-                .get("userId")
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0)
-                .to_string(),
-            nickname: profile
-                .get("nickname")
-                .and_then(|v| v.as_str())
-                .unwrap_or("网易云用户")
-                .to_string(),
-            avatar_url: normalize_cover_url(
-                profile
-                    .get("avatarUrl")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or(""),
-            ),
-        }))
+        // Membership lookup is best-effort: an unavailable VIP endpoint must not
+        // make a valid account appear logged out.
+        let vip = self
+            .weapi_post("/weapi/music-vip-membership/client/vip/info", json!({}))
+            .await
+            .ok();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+
+        Ok(parse_account_profile(&json, vip.as_ref(), now_ms))
     }
 
     pub async fn home_feed(&self) -> Result<HomeFeed, ApiError> {
@@ -1135,12 +1122,129 @@ pub struct QrCheckResult {
     pub cookie_names: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MembershipTier {
+    None,
+    Vip,
+    Svip,
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountProfile {
     pub user_id: String,
     pub nickname: String,
     pub avatar_url: String,
+    pub background_url: String,
+    pub signature: String,
+    pub follows: u64,
+    pub followeds: u64,
+    pub event_count: u64,
+    pub membership_tier: MembershipTier,
+    pub vip_level: i64,
+    pub vip_expire_at: Option<i64>,
+}
+
+fn number(value: Option<&Value>) -> i64 {
+    value
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_u64().and_then(|n| i64::try_from(n).ok()))
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        })
+        .unwrap_or(0)
+}
+
+fn package_is_active(package: Option<&Value>, now_ms: i64) -> bool {
+    let Some(package) = package.filter(|value| value.is_object()) else {
+        return false;
+    };
+    match package.get("rights").and_then(Value::as_bool) {
+        Some(rights) => rights,
+        None => number(package.get("expireTime")) > now_ms,
+    }
+}
+
+fn package_level(package: Option<&Value>) -> i64 {
+    package.map_or(0, |value| number(value.get("vipLevel")))
+}
+
+fn package_expiry(package: Option<&Value>) -> Option<i64> {
+    let expiry = package.map_or(0, |value| number(value.get("expireTime")));
+    (expiry > 0).then_some(expiry)
+}
+
+fn parse_account_profile(
+    account: &Value,
+    vip: Option<&Value>,
+    now_ms: i64,
+) -> Option<AccountProfile> {
+    let profile = account.get("profile").filter(|value| value.is_object())?;
+    let vip_data = vip
+        .filter(|value| number(value.get("code")) == 200)
+        .and_then(|value| value.get("data"))
+        .filter(|value| value.is_object());
+    let redplus = vip_data.and_then(|value| value.get("redplus"));
+    let associator = vip_data.and_then(|value| value.get("associator"));
+    let music_package = vip_data.and_then(|value| value.get("musicPackage"));
+
+    let svip_active = package_is_active(redplus, now_ms);
+    let vip_active = package_is_active(associator, now_ms)
+        || package_is_active(music_package, now_ms)
+        || (vip_data.is_none()
+            && (number(profile.get("vipType")) > 0
+                || number(account.pointer("/account/vipType")) > 0));
+    let membership_tier = if svip_active {
+        MembershipTier::Svip
+    } else if vip_active {
+        MembershipTier::Vip
+    } else {
+        MembershipTier::None
+    };
+    let primary_package = if svip_active {
+        redplus
+    } else if package_is_active(associator, now_ms) {
+        associator
+    } else {
+        music_package
+    };
+    let vip_level = package_level(primary_package)
+        .max(vip_data.map_or(0, |value| number(value.get("redVipLevel"))));
+
+    Some(AccountProfile {
+        user_id: number(profile.get("userId")).to_string(),
+        nickname: profile
+            .get("nickname")
+            .and_then(Value::as_str)
+            .unwrap_or("网易云用户")
+            .to_string(),
+        avatar_url: normalize_cover_url(
+            profile
+                .get("avatarUrl")
+                .and_then(Value::as_str)
+                .unwrap_or(""),
+        ),
+        background_url: normalize_cover_url(
+            profile
+                .get("backgroundUrl")
+                .and_then(Value::as_str)
+                .unwrap_or(""),
+        ),
+        signature: profile
+            .get("signature")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        follows: number(profile.get("follows")).max(0) as u64,
+        followeds: number(profile.get("followeds")).max(0) as u64,
+        event_count: number(profile.get("eventCount")).max(0) as u64,
+        membership_tier,
+        vip_level,
+        vip_expire_at: (membership_tier != MembershipTier::None)
+            .then(|| package_expiry(primary_package))
+            .flatten(),
+    })
 }
 
 /// NetEase anonymous username = base64("{deviceId} {md5_xor_b64url(deviceId)}")
@@ -1154,4 +1258,105 @@ fn anon_username(device_id: &str) -> String {
     let digest = Md5::digest(&xored);
     let encoded = B64.encode(digest).replace('/', "_").replace('+', "-");
     B64.encode(format!("{device_id} {encoded}"))
+}
+
+#[cfg(test)]
+mod account_profile_tests {
+    use super::*;
+
+    #[test]
+    fn redplus_rights_are_reported_as_svip() {
+        let account = json!({
+            "profile": {
+                "userId": 163,
+                "nickname": "黑胶听众",
+                "avatarUrl": "https://example.com/avatar.jpg",
+                "signature": "让唱针落在今晚。",
+                "vipType": 11
+            }
+        });
+        let vip = json!({
+            "code": 200,
+            "data": {
+                "redplus": {
+                    "rights": true,
+                    "vipLevel": 7,
+                    "expireTime": 1_900_000_000_000_i64
+                },
+                "associator": {
+                    "rights": true,
+                    "vipLevel": 7,
+                    "expireTime": 1_900_000_000_000_i64
+                }
+            }
+        });
+
+        let profile = parse_account_profile(&account, Some(&vip), 1_800_000_000_000)
+            .expect("profile should parse");
+
+        assert_eq!(profile.membership_tier, MembershipTier::Svip);
+        assert_eq!(profile.vip_level, 7);
+        assert_eq!(profile.vip_expire_at, Some(1_900_000_000_000));
+    }
+
+    #[test]
+    fn account_vip_type_is_a_safe_fallback_when_vip_endpoint_is_unavailable() {
+        let account = json!({
+            "profile": {
+                "userId": 163,
+                "nickname": "黑胶听众",
+                "avatarUrl": "",
+                "vipType": 11
+            }
+        });
+
+        let profile =
+            parse_account_profile(&account, None, 1_800_000_000_000).expect("profile should parse");
+
+        assert_eq!(profile.membership_tier, MembershipTier::Vip);
+    }
+
+    #[test]
+    fn inactive_packages_do_not_reuse_a_stale_account_vip_type() {
+        let account = json!({
+            "profile": {
+                "userId": 163,
+                "nickname": "黑胶听众",
+                "avatarUrl": "",
+                "vipType": 11
+            }
+        });
+        let vip = json!({
+            "code": 200,
+            "data": {
+                "redplus": { "rights": false, "expireTime": 1_700_000_000_000_i64 },
+                "associator": { "rights": false, "expireTime": 1_700_000_000_000_i64 },
+                "musicPackage": { "rights": false, "expireTime": 1_700_000_000_000_i64 }
+            }
+        });
+
+        let profile = parse_account_profile(&account, Some(&vip), 1_800_000_000_000)
+            .expect("profile should parse");
+
+        assert_eq!(profile.membership_tier, MembershipTier::None);
+        assert_eq!(profile.vip_expire_at, None);
+    }
+
+    #[test]
+    fn business_error_from_vip_endpoint_uses_account_fallback() {
+        let account = json!({
+            "profile": {
+                "userId": 163,
+                "nickname": "黑胶听众",
+                "avatarUrl": "",
+                "vipType": 11
+            }
+        });
+        let vip = json!({ "code": 301, "data": {} });
+
+        let profile = parse_account_profile(&account, Some(&vip), 1_800_000_000_000)
+            .expect("profile should parse");
+
+        assert_eq!(profile.membership_tier, MembershipTier::Vip);
+    }
 }

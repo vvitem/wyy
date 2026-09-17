@@ -14,6 +14,14 @@
   overflow: visible;
 }
 
+.player.is-empty::before {
+  opacity: 0;
+}
+
+.player.is-empty {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 18%, var(--surface)), var(--surface));
+}
+
 .player__edge-seek {
   position: absolute;
   top: 0;
@@ -275,6 +283,25 @@
   border-color: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
   background: var(--surface-2);
+}
+
+.icon-btn:disabled {
+  cursor: default;
+  color: color-mix(in srgb, var(--faint) 58%, transparent);
+  opacity: 0.52;
+}
+
+.icon-btn:disabled:hover {
+  border-color: transparent;
+  color: color-mix(in srgb, var(--faint) 58%, transparent);
+  background: transparent;
+}
+
+.icon-btn--primary:disabled {
+  border-color: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) 12%, var(--surface-2));
+  color: var(--faint);
+  box-shadow: none;
 }
 
 .icon-btn:focus-visible {

@@ -54,6 +54,7 @@ export function DailyView({
       ) : (
         !loading && (
           <EmptyState
+            eyebrow={loggedIn ? "DAILY MIX" : "PERSONAL MIX"}
             title={loggedIn ? "今日暂无推荐" : "登录后看每日推荐"}
             body={
               loggedIn
@@ -62,6 +63,12 @@ export function DailyView({
             }
             actionLabel={loggedIn ? undefined : "扫码登录"}
             onAction={loggedIn ? undefined : onLogin}
+            details={
+              loggedIn
+                ? ["每天 6:00 更新", "稍后回来会自动刷新"]
+                : ["每天 6:00 更新", "根据收藏和播放习惯生成"]
+            }
+            variant="daily"
           />
         )
       )}

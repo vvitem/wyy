@@ -189,7 +189,7 @@ export function AddTracksModal({
 
         <div className="add-tr-modal__list scroll-area" role="list">
           {list.length === 0 ? (
-            <EmptyState title={emptyTitle} body={emptyBody} />
+            <EmptyState title={emptyTitle} body={emptyBody} compact />
           ) : (
             list.map((track) => {
               const inPlaylist = !!excludeIds?.has(track.id);

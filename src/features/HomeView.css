@@ -8,15 +8,38 @@
 }
 
 .home__hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 30px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(330px, 1.1fr);
+  align-items: stretch;
+  gap: 36px;
+  margin-bottom: 32px;
+  padding: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(circle at 4% 12%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 30%),
+    linear-gradient(118deg, color-mix(in srgb, var(--surface-2) 86%, transparent), color-mix(in srgb, var(--surface) 70%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 3%, transparent), var(--shadow-card);
   animation: home-rise var(--dur-3) var(--ease-out) both;
 }
 
-.home__hero > div:first-child {
+.home__hero::after {
+  content: "DISCOVER / 001";
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  color: color-mix(in srgb, var(--faint) 56%, transparent);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.11em;
+}
+
+.home__intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
 }
 
@@ -47,10 +70,84 @@
   line-height: var(--lh-body);
 }
 
+.home__search-station {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 2%, transparent);
+}
+
+.home__search-station .search { width: 100%; }
+
+.home__search-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.home__search-label span:first-child {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.home__search-label span:last-child {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+
+.home__quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.home__quick > span {
+  margin-right: 3px;
+  color: var(--faint);
+  font-size: var(--text-2xs);
+}
+
+.home__quick button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  font-size: var(--text-2xs);
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1), transform var(--dur-1) var(--ease-out);
+}
+
+.home__quick button:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.home__quick button:active { transform: scale(0.96); }
+.home__quick button:focus-visible { outline: none; border-color: var(--control-border-focus); box-shadow: var(--shadow-focus); }
+
 .home__section {
   margin-bottom: 34px;
   animation: home-rise var(--dur-3) var(--ease-out) both;
   animation-delay: 60ms;
+}
+
+.home__section > .empty-state {
+  min-height: 300px;
+  padding: 20px 0 30px;
 }
 
 .home__section-head {
@@ -381,8 +478,9 @@
 
 @media (max-width: 900px) {
   .home__hero {
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: 1fr;
+    gap: 22px;
+    padding: 24px;
   }
 
   .home__tabs {

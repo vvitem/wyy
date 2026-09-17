@@ -1,7 +1,10 @@
 use crate::models::{PlayUrl, PlayerSnapshot, Track};
 use crate::unblock::{self, ProviderHealthSnapshot, QqCredentialStatus, UnblockConfig};
 use crate::AppState;
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tauri::State;
 use tokio::time::timeout;
 

@@ -57,6 +57,7 @@ import { FmView } from "./features/FmView";
 import { LibraryView } from "./features/LibraryView";
 import { CloudView } from "./features/CloudView";
 import { RecentView } from "./features/RecentView";
+import { UserProfileView } from "./features/UserProfileView";
 import { SettingsView } from "./features/SettingsView";
 import { NowPlayingView } from "./features/NowPlayingView";
 import { usePulseEngine } from "./lib/usePulseEngine";
@@ -187,7 +188,7 @@ function App() {
           (p.specialType ?? 0) !== 5 &&
           (!p.creatorId || p.creatorId === uid),
       );
-      setCreatedPlaylists(created.slice(0, 12));
+      setCreatedPlaylists(created);
     } catch {
       setCreatedPlaylists([]);
     }
@@ -741,6 +742,26 @@ function App() {
     }
   };
 
+  const handleLogout = async () => {
+    let logoutWarning: string | null = null;
+    try {
+      await authLogout();
+    } catch (error) {
+      logoutWarning =
+        error instanceof Error
+          ? `已退出当前会话，但本地凭据清理失败：${error.message}`
+          : "已退出当前会话，但本地凭据清理失败";
+    }
+    setLoggedIn(false);
+    setProfile(null);
+    setLikedIds(new Set());
+    setCreatedPlaylists([]);
+    setHomeDetail(null);
+    setNav("daily");
+    setToast(logoutWarning ?? "已退出登录");
+    await loadFeed();
+  };
+
   const effectiveDuration =
     durationMs > 0 ? durationMs : snapshot.current?.durationMs || 0;
 
@@ -905,6 +926,16 @@ function App() {
               onToggleLike={(t) => void handleToggleLike(t)}
             />
           ) : null}
+          {!homeDetail && nav === "profile" && profile ? (
+            <UserProfileView
+              profile={profile}
+              likedCount={likedIds.size}
+              playlistCount={createdPlaylists.length}
+              recentCount={recentSongs.length}
+              onNavigate={goNav}
+              onLogout={() => void handleLogout()}
+            />
+          ) : null}
           {!homeDetail && nav === "settings" ? (
             <SettingsView
       settings={settings}
@@ -967,26 +998,11 @@ function App() {
         loggedIn={loggedIn}
         profile={profile}
         onLogin={() => setLoginOpen(true)}
+        onProfile={() => goNav("profile")}
         onSettings={() => goNav("settings")}
+        profileActive={nav === "profile"}
         settingsActive={nav === "settings"}
-        onLogout={async () => {
-          let logoutWarning: string | null = null;
-          try {
-            await authLogout();
-          } catch (error) {
-            logoutWarning =
-              error instanceof Error
-                ? `已退出当前会话，但本地凭据清理失败：${error.message}`
-                : "已退出当前会话，但本地凭据清理失败";
-          }
-          setLoggedIn(false);
-          setProfile(null);
-          setLikedIds(new Set());
-          setCreatedPlaylists([]);
-          setHomeDetail(null);
-          setToast(logoutWarning ?? "已退出登录");
-          await loadFeed();
-        }}
+        onLogout={() => void handleLogout()}
       />
       <NowPlayingView
         open={nowPlayingOpen}
